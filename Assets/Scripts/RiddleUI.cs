@@ -3,9 +3,19 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using TMPro;
 using System.Collections;
+using System.Collections.Generic;
 
 public class RiddleUI : MonoBehaviour
 {
+
+    [Header("Five Level Riddle System")]
+    public List<RiddleData> riddles = new List<RiddleData>();
+
+    public TMP_Text questionText;
+    public TMP_Text clueText;
+
+    private int currentRiddleIndex = 0;
+
     public GameObject riddlePanel;
     public PlayerMovement playerMovement;
     public MouseLook mouseLook;
@@ -16,6 +26,11 @@ public class RiddleUI : MonoBehaviour
 
     private int selectedAnswer = -1;
     public GameObject decisionDoor;
+
+    [Header("Door Interaction Prompt")]
+    public GameObject doorPrompt;
+    public float doorPromptDistance = 3f;
+
     private bool answerLocked;
     private bool answerResolved;
     public Light roomLight;
@@ -27,6 +42,8 @@ public class RiddleUI : MonoBehaviour
     public Transform respawnPoint;
     private bool isRespawning;
     public GameObject gameOverPanel;
+    public GameObject victoryPanel;
+
 
     private IEnumerator RespawnPlayer(bool waitBeforeRespawn = true)
     {
@@ -94,10 +111,16 @@ public class RiddleUI : MonoBehaviour
         SetPanelOpen(false);
         livesText.text = "Lives: " + lives;
         gameOverPanel.SetActive(false);
+        victoryPanel.SetActive(false);
+        DisplayCurrentRiddle();
     }
+
 
     void Update()
     {
+        // Update the door instruction every frame.
+        UpdateDoorPrompt();
+
         if (answerLocked || isRespawning)
             return;
 
@@ -107,6 +130,34 @@ public class RiddleUI : MonoBehaviour
             SetPanelOpen(!isOpen);
         }
     }
+
+    void UpdateDoorPrompt()
+    {
+        if (doorPrompt == null ||
+            decisionDoor == null ||
+            playerMovement == null)
+            return;
+
+        // Calculate horizontal distance to the door.
+        Vector3 playerPos = playerMovement.transform.position;
+        Vector3 doorPos = decisionDoor.transform.position;
+
+        playerPos.y = 0f;
+        doorPos.y = 0f;
+
+        float distance = Vector3.Distance(playerPos, doorPos);
+
+        bool canShow =
+            distance <= doorPromptDistance &&
+            decisionDoor.activeInHierarchy &&
+            !isOpen &&
+            !answerLocked &&
+            !isRespawning &&
+            !gameOverPanel.activeSelf;
+
+        doorPrompt.SetActive(canShow);
+    }
+
 
     void SetPanelOpen(bool open)
     {
@@ -133,54 +184,153 @@ public class RiddleUI : MonoBehaviour
         SetPanelOpen(false);
         decisionDoor.SetActive(false);
     }
+
     public void ResolveAnswer()
     {
         if (!answerLocked || answerResolved)
             return;
 
+        if (riddles == null || riddles.Count == 0)
+            return;
+
         answerResolved = true;
 
-        if (selectedAnswer == 0)
+        int correctIndex =
+            riddles[currentRiddleIndex].correctAnswerIndex;
+
+        if (selectedAnswer == correctIndex)
         {
+            // Correct answer: golden lighting.
             roomLight.color = new Color(1f, 0.85f, 0.55f);
             roomLight.intensity = startingLightIntensity * 2f;
 
-            Debug.Log("Correct! You survived.");
+            Debug.Log("Correct answer! Advancing level.");
+
+            StartCoroutine(AdvanceLevel());
         }
         else
         {
+            // Wrong answer: lose one life.
             lives--;
             livesText.text = "Lives: " + lives;
 
             roomLight.color = Color.red;
 
-            Debug.Log("Wrong answer! Lives remaining: " + lives);
-        }
-        if (lives > 0)
-        {
-            StartCoroutine(RespawnPlayer());
-        }
-        else
-        {
-            playerMovement.enabled = false;
-            mouseLook.enabled = false;
+            Debug.Log("Wrong answer! Lives: " + lives);
 
-            gameOverPanel.SetActive(true);
+            if (lives > 0)
+            {
+                StartCoroutine(RespawnPlayer());
+            }
+            else
+            {
+                playerMovement.enabled = false;
+                mouseLook.enabled = false;
 
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+                gameOverPanel.SetActive(true);
+
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
         }
     }
+
+
     public void RestartGame()
     {
         StopAllCoroutines();
 
         gameOverPanel.SetActive(false);
+        victoryPanel.SetActive(false);
 
+        // Restart from Level 1.
+        currentRiddleIndex = 0;
+        DisplayCurrentRiddle();
+
+        // Restore all three lives.
         lives = 3;
         livesText.text = "Lives: " + lives;
 
-        // Reuse the room-reset logic without the two-second delay.
+        // Reset the room immediately.
         StartCoroutine(RespawnPlayer(false));
     }
+
+
+
+
+    void DisplayCurrentRiddle()
+    {
+        if (riddles == null || riddles.Count == 0)
+        {
+            Debug.LogWarning("No riddles have been added!");
+            return;
+        }
+
+        RiddleData currentRiddle = riddles[currentRiddleIndex];
+
+        // Update the current question.
+        questionText.text = currentRiddle.question;
+
+        // Automatically update the clue for this level.
+        if (clueText != null)
+        {
+            clueText.text = currentRiddle.clue;
+        }
+        else
+        {
+            Debug.LogWarning("Clue Text is not connected!");
+        }
+
+        // Update the four answer buttons.
+        for (int i = 0; i < answerButtons.Length; i++)
+        {
+            TMP_Text buttonText =
+                answerButtons[i].GetComponentInChildren<TMP_Text>();
+
+            if (buttonText != null &&
+                i < currentRiddle.answers.Length)
+            {
+                buttonText.text = currentRiddle.answers[i];
+            }
+        }
+
+        Debug.Log("Loaded Level " + (currentRiddleIndex + 1));
+    }
+
+    private IEnumerator AdvanceLevel()
+    {
+        isRespawning = true;
+
+        playerMovement.enabled = false;
+        mouseLook.enabled = false;
+
+        // Time reserved for future angelic animations.
+        yield return new WaitForSeconds(2f);
+
+        // Check if the player completed all 5 levels.
+
+        if (currentRiddleIndex >= riddles.Count - 1)
+        {
+            Debug.Log("VICTORY! All 5 levels completed!");
+
+            victoryPanel.SetActive(true);
+
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            yield break;
+        }
+
+
+        // Move to the next level.
+        currentRiddleIndex++;
+
+        Debug.Log("Starting Level " + (currentRiddleIndex + 1));
+
+        DisplayCurrentRiddle();
+
+        // Reset the room for the next level.
+        yield return StartCoroutine(RespawnPlayer(false));
+    }
+
 }
