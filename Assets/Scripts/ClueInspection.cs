@@ -4,6 +4,9 @@ using UnityEngine.InputSystem;
 
 public class ClueInspection : MonoBehaviour
 {
+    public RiddleUI riddleUI;
+
+    public bool IsInspecting => isInspecting;
     [Header("Clue Detection")]
     public Camera playerCamera;
     public Collider clueCollider;
@@ -42,6 +45,12 @@ public class ClueInspection : MonoBehaviour
             if (pressedI || pressedEscape)
                 CloseClue();
 
+            return;
+        }
+        // Only inspect during normal exploration.
+        if (riddleUI == null || !riddleUI.CanInspectClue)
+        {
+            inspectPrompt.SetActive(false);
             return;
         }
 

@@ -45,6 +45,15 @@ public class RiddleUI : MonoBehaviour
     public GameObject victoryPanel;
 
 
+    public ClueInspection clueInspection;
+
+    public bool CanInspectClue =>
+        !isOpen &&
+        !answerLocked &&
+        !isRespawning &&
+        !gameOverPanel.activeSelf &&
+        !victoryPanel.activeSelf;
+
     private IEnumerator RespawnPlayer(bool waitBeforeRespawn = true)
     {
         isRespawning = true;
@@ -118,10 +127,13 @@ public class RiddleUI : MonoBehaviour
 
     void Update()
     {
-        // Update the door instruction every frame.
         UpdateDoorPrompt();
 
-        if (answerLocked || isRespawning)
+        if (answerLocked || isRespawning ||
+            gameOverPanel.activeSelf || victoryPanel.activeSelf)
+            return;
+
+        if (clueInspection != null && clueInspection.IsInspecting)
             return;
 
         if (Keyboard.current != null &&
@@ -153,7 +165,9 @@ public class RiddleUI : MonoBehaviour
             !isOpen &&
             !answerLocked &&
             !isRespawning &&
-            !gameOverPanel.activeSelf;
+            !gameOverPanel.activeSelf &&
+            !victoryPanel.activeSelf && 
+            (clueInspection == null || !clueInspection.IsInspecting);
 
         doorPrompt.SetActive(canShow);
     }
