@@ -31,6 +31,10 @@ public class RiddleUI : MonoBehaviour
     public GameObject doorPrompt;
     public float doorPromptDistance = 3f;
 
+    [Header("Outcome Audio")]
+    public AudioSource outcomeAudio;
+    public AudioClip correctAnswerSound;
+
     private bool answerLocked;
     private bool answerResolved;
     public Light roomLight;
@@ -214,6 +218,10 @@ public class RiddleUI : MonoBehaviour
 
         if (selectedAnswer == correctIndex)
         {
+            if (outcomeAudio != null && correctAnswerSound != null)
+            {
+                outcomeAudio.PlayOneShot(correctAnswerSound);
+            }
             // Correct answer: golden lighting.
             roomLight.color = new Color(1f, 0.85f, 0.55f);
             roomLight.intensity = startingLightIntensity * 2f;
