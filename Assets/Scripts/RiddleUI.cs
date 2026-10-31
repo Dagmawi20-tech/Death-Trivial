@@ -35,6 +35,10 @@ public class RiddleUI : MonoBehaviour
     public AudioSource outcomeAudio;
     public AudioClip correctAnswerSound;
 
+    private DungeonJourney journey;
+    private bool hallwayPassed;
+    private bool resolvingDeath;
+
     private bool answerLocked;
     private bool answerResolved;
     public Light roomLight;
@@ -91,6 +95,7 @@ public class RiddleUI : MonoBehaviour
         selectedAnswer = -1;
         answerLocked = false;
         answerResolved = false;
+        hallwayPassed = false;
         confirmButton.interactable = false;
 
         foreach (var button in answerButtons)
@@ -100,6 +105,7 @@ public class RiddleUI : MonoBehaviour
 
         isRespawning = false;
         SetPanelOpen(false);
+        journey.ClearFade();
     }
 
     public void SelectAnswer(int answerIndex)
@@ -126,12 +132,20 @@ public class RiddleUI : MonoBehaviour
         gameOverPanel.SetActive(false);
         victoryPanel.SetActive(false);
         DisplayCurrentRiddle();
+        journey = gameObject.AddComponent<DungeonJourney>();
+        journey.Initialize(this);
     }
 
 
     void Update()
     {
         UpdateDoorPrompt();
+        if (journey != null && answerLocked && !isRespawning && !resolvingDeath)
+        {
+            if (!answerResolved && journey.AtTrap) ResolveHallwayAnswer();
+            if (hallwayPassed && (journey.AtNextRoom ||
+                (currentRiddleIndex == riddles.Count - 1 && journey.AtExit))) ReachNextChamber();
+        }
 
         if (answerLocked || isRespawning ||
             gameOverPanel.activeSelf || victoryPanel.activeSelf)
@@ -143,7 +157,7 @@ public class RiddleUI : MonoBehaviour
         if (Keyboard.current != null &&
             Keyboard.current.qKey.wasPressedThisFrame)
         {
-            SetPanelOpen(!isOpen);
+            if (isOpen || journey.NearDoor) SetPanelOpen(!isOpen);
         }
     }
 
@@ -203,64 +217,75 @@ public class RiddleUI : MonoBehaviour
         decisionDoor.SetActive(false);
     }
 
-    public void ResolveAnswer()
+    // Kept for the existing doorway trigger. Resolution now happens inside the hall.
+    public void ResolveAnswer() { }
+
+    private void ResolveHallwayAnswer()
     {
-        if (!answerLocked || answerResolved)
-            return;
-
-        if (riddles == null || riddles.Count == 0)
-            return;
-
+        if (!answerLocked || answerResolved || riddles.Count == 0) return;
         answerResolved = true;
-
-        int correctIndex =
-            riddles[currentRiddleIndex].correctAnswerIndex;
-
-        if (selectedAnswer == correctIndex)
+        if (selectedAnswer == riddles[currentRiddleIndex].correctAnswerIndex)
         {
+            hallwayPassed = true;
             if (outcomeAudio != null && correctAnswerSound != null)
-            {
                 outcomeAudio.PlayOneShot(correctAnswerSound);
-            }
-            // Correct answer: golden lighting.
-            roomLight.color = new Color(1f, 0.85f, 0.55f);
-            roomLight.intensity = startingLightIntensity * 2f;
 
-            Debug.Log("Correct answer! Advancing level.");
+        }
+        else StartCoroutine(DieInHallway());
+    }
 
-            StartCoroutine(AdvanceLevel());
+    private IEnumerator DieInHallway()
+    {
+        resolvingDeath = true;
+        isRespawning = true;
+        playerMovement.enabled = false;
+        mouseLook.enabled = false;
+        roomLight.color = Color.red;
+        lives--;
+        livesText.text = "Lives: " + lives;
+        yield return journey.PlayDeath();
+        if (lives > 0)
+        {
+            journey.DressRoom();
+            yield return RespawnPlayer(false);
         }
         else
         {
-            // Wrong answer: lose one life.
-            lives--;
-            livesText.text = "Lives: " + lives;
-
-            roomLight.color = Color.red;
-
-            Debug.Log("Wrong answer! Lives: " + lives);
-
-            if (lives > 0)
-            {
-                StartCoroutine(RespawnPlayer());
-            }
-            else
-            {
-                playerMovement.enabled = false;
-                mouseLook.enabled = false;
-
-                gameOverPanel.SetActive(true);
-
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-            }
+            journey.ClearFade();
+            gameOverPanel.SetActive(true);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
+        resolvingDeath = false;
     }
 
+    private void ReachNextChamber()
+    {
+        hallwayPassed = false;
+        if (currentRiddleIndex == riddles.Count - 1)
+        {
+            playerMovement.enabled = false;
+            mouseLook.enabled = false;
+            victoryPanel.SetActive(true);
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            return;
+        }
+        currentRiddleIndex++;
+        journey.EnterRoom(currentRiddleIndex);
+        selectedAnswer = -1;
+        answerLocked = false;
+        answerResolved = false;
+        confirmButton.interactable = false;
+        foreach (Button button in answerButtons) button.image.color = Color.white;
+        DisplayCurrentRiddle();
+    }
 
     public void RestartGame()
     {
         StopAllCoroutines();
+        resolvingDeath = false;
+        journey.RestartJourney();
 
         gameOverPanel.SetActive(false);
         victoryPanel.SetActive(false);
@@ -317,42 +342,6 @@ public class RiddleUI : MonoBehaviour
         }
 
         Debug.Log("Loaded Level " + (currentRiddleIndex + 1));
-    }
-
-    private IEnumerator AdvanceLevel()
-    {
-        isRespawning = true;
-
-        playerMovement.enabled = false;
-        mouseLook.enabled = false;
-
-        // Time reserved for future angelic animations.
-        yield return new WaitForSeconds(2f);
-
-        // Check if the player completed all 5 levels.
-
-        if (currentRiddleIndex >= riddles.Count - 1)
-        {
-            Debug.Log("VICTORY! All 5 levels completed!");
-
-            victoryPanel.SetActive(true);
-
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-
-            yield break;
-        }
-
-
-        // Move to the next level.
-        currentRiddleIndex++;
-
-        Debug.Log("Starting Level " + (currentRiddleIndex + 1));
-
-        DisplayCurrentRiddle();
-
-        // Reset the room for the next level.
-        yield return StartCoroutine(RespawnPlayer(false));
     }
 
 }
