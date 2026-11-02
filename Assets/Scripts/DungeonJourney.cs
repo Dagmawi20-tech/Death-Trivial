@@ -35,6 +35,15 @@ public class DungeonJourney : MonoBehaviour
     readonly List<AudioSource> gateAudio = new List<AudioSource>();
     AudioClip gateRumbleClip;
     AudioClip gateImpactClip;
+
+    // Independent death sound channel. Optional WAV assets in
+    // Assets/Resources/DeathTrivial/DeathSounds override the generated sounds.
+    AudioSource deathAudio;
+    readonly AudioClip[] generatedDeathClips = new AudioClip[4];
+    static readonly string[] DeathClipNames =
+    {
+        "CrushingWalls", "FallingBlade", "OathEater", "SpikePit"
+    };
     const float GateLiftHeight = 3.5f;
     const float GateDropDuration = 1.35f;
     readonly List<Light> portalLights = new List<Light>();
@@ -82,6 +91,7 @@ public class DungeonJourney : MonoBehaviour
         art.Initialize();
         gateRumbleClip = MakeGateSound(false);
         gateImpactClip = MakeGateSound(true);
+        InitializeDeathAudio();
         stone = MakeMaterial(new Color(.14f,.16f,.19f));
         metal = MakeMaterial(new Color(.28f,.22f,.12f));
         cloth = MakeMaterial(new Color(.26f,.07f,.1f));
@@ -412,6 +422,121 @@ public class DungeonJourney : MonoBehaviour
         portalBoost[index] = 0f;
     }
 
+    // Uses supplied audio assets when present, otherwise makes simple placeholder sounds.
+    // To replace a placeholder later, add an AudioClip at one of these paths:
+    // Assets/Resources/DeathTrivial/DeathSounds/CrushingWalls.wav
+    // Assets/Resources/DeathTrivial/DeathSounds/FallingBlade.wav
+    // Assets/Resources/DeathTrivial/DeathSounds/OathEater.wav
+    // Assets/Resources/DeathTrivial/DeathSounds/SpikePit.wav
+    void InitializeDeathAudio()
+    {
+        GameObject soundObject = new GameObject("Death sequence audio");
+        soundObject.transform.SetParent(root, false);
+
+        deathAudio = soundObject.AddComponent<AudioSource>();
+        deathAudio.playOnAwake = false;
+        deathAudio.loop = false;
+        deathAudio.spatialBlend = 0f; // First-person sound: always audible.
+        deathAudio.volume = 0.65f;
+
+        for (int i = 0; i < generatedDeathClips.Length; i++)
+            generatedDeathClips[i] = MakeDeathSound(i);
+    }
+
+    void PlayDeathSound(int deathIndex)
+    {
+        if (deathAudio == null || deathIndex < 0 ||
+            deathIndex >= DeathClipNames.Length)
+            return;
+
+        AudioClip sound = Resources.Load<AudioClip>(
+            "DeathTrivial/DeathSounds/" + DeathClipNames[deathIndex]);
+
+        if (sound == null)
+            sound = generatedDeathClips[deathIndex];
+
+        deathAudio.Stop(); // Stops any previous death sound when restarting quickly.
+        if (sound != null)
+            deathAudio.PlayOneShot(sound);
+    }
+
+    // Lightweight synthesized placeholders: no external sound assets required.
+    // The four sound profiles mirror the existing four death animation indices.
+    AudioClip MakeDeathSound(int kind)
+    {
+        const int sampleRate = 22050;
+        const float duration = 2.1f;
+        int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+        float[] samples = new float[sampleCount];
+        System.Random noise = new System.Random(1409 + kind * 977);
+
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (float)i / sampleRate;
+            float n = (float)(noise.NextDouble() * 2.0 - 1.0);
+            float sound = 0f;
+
+            if (kind == 0) // Crushing walls: stone grind and low thud.
+            {
+                float grind = Mathf.Clamp01(t / .25f) *
+                              Mathf.Clamp01((1.75f - t) / .45f);
+                sound = grind * (.26f * Mathf.Sin(2f * Mathf.PI * 48f * t)
+                               + .25f * n);
+                if (t >= 1.18f)
+                {
+                    float hit = Mathf.Exp(-12f * (t - 1.18f));
+                    sound += hit * (.45f * Mathf.Sin(2f * Mathf.PI * 70f * t)
+                                  + .22f * n);
+                }
+            }
+            else if (kind == 1) // Falling blade: rising metal whistle and strike.
+            {
+                float whoosh = Mathf.Clamp01(t / .1f) *
+                              Mathf.Clamp01((1.12f - t) / .32f);
+                sound = whoosh * (.28f * Mathf.Sin(
+                                    2f * Mathf.PI * (430f * t + 240f * t * t))
+                                  + .22f * n);
+                if (t >= 1.05f)
+                {
+                    float hit = Mathf.Exp(-10f * (t - 1.05f));
+                    sound += hit * (.45f * Mathf.Sin(2f * Mathf.PI * 150f * t)
+                                  + .29f * n);
+                }
+            }
+            else if (kind == 2) // Oath Eater: pulsing guttural growl.
+            {
+                float roar = Mathf.Clamp01(t / .22f) *
+                             Mathf.Clamp01((2.1f - t) / .5f);
+                float frequency = 58f + 14f * Mathf.Sin(t * 12f);
+                float tremolo = .7f + .3f * Mathf.Sin(t * 24f);
+                sound = roar * tremolo *
+                        (.40f * Mathf.Sin(2f * Mathf.PI * frequency * t)
+                         + .22f * n);
+            }
+            else // Spike pit: rushing fall and impact.
+            {
+                float falling = Mathf.Clamp01(t / .25f) *
+                                Mathf.Clamp01((1.65f - t) / .35f);
+                sound = falling * (.34f * n +
+                         .15f * Mathf.Sin(2f * Mathf.PI * 120f * t));
+                if (t >= 1.48f)
+                {
+                    float hit = Mathf.Exp(-13f * (t - 1.48f));
+                    sound += hit * (.53f * Mathf.Sin(2f * Mathf.PI * 82f * t)
+                                  + .20f * n);
+                }
+            }
+
+            samples[i] = Mathf.Clamp(sound, -0.85f, 0.85f);
+        }
+
+        AudioClip clip = AudioClip.Create(
+            "Placeholder - " + DeathClipNames[kind],
+            sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
     Material MakeMaterial(Color color)
     {
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -487,6 +612,7 @@ public class DungeonJourney : MonoBehaviour
     }
     public void RestartJourney()
     {
+        if (deathAudio != null) deathAudio.Stop();
         foreach (GameObject door in doors) door.SetActive(true);
         for (int i = 0; i < oneWayGates.Count; i++)
             SetGateState(i, false);
@@ -500,6 +626,7 @@ public class DungeonJourney : MonoBehaviour
     public IEnumerator PlayDeath()
     {
         lastDeath = Different(4,lastDeath);
+        PlayDeathSound(lastDeath);
         Vector3 start = view.transform.localPosition;
         Quaternion rotation = view.transform.localRotation;
         Quaternion deathFacing = Quaternion.Inverse(view.transform.parent.rotation) * Quaternion.LookRotation(Vector3.back);
@@ -566,6 +693,8 @@ public class DungeonJourney : MonoBehaviour
         if(clue != null) clue.SetPositionAndRotation(clueStart,clueRotation);
         if (gateRumbleClip != null) Destroy(gateRumbleClip);
         if (gateImpactClip != null) Destroy(gateImpactClip);
+        foreach (AudioClip clip in generatedDeathClips)
+            if (clip != null) Destroy(clip);
         foreach(Material mat in portalMaterials) if(mat != null) Destroy(mat);
         foreach(Material mat in materials) if(mat != null) Destroy(mat);
         if(root != null) Destroy(root.gameObject);
