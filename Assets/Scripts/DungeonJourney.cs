@@ -26,6 +26,23 @@ public class DungeonJourney : MonoBehaviour
     GameObject oldOutcomeFloor;
     bool oldFloorActive;
     readonly List<GameObject> trapFloors = new List<GameObject>();
+
+    // One-way entrances and golden end-of-hallway portals, one per riddle.
+    readonly List<GameObject> oneWayGates = new List<GameObject>();
+    readonly List<Vector3> gateClosedPositions = new List<Vector3>();
+    readonly List<Coroutine> gateAnimations = new List<Coroutine>();
+    readonly List<bool> gateClosed = new List<bool>();
+    readonly List<AudioSource> gateAudio = new List<AudioSource>();
+    AudioClip gateRumbleClip;
+    AudioClip gateImpactClip;
+    const float GateLiftHeight = 3.5f;
+    const float GateDropDuration = 1.35f;
+    readonly List<Light> portalLights = new List<Light>();
+    readonly List<float> portalBoost = new List<float>();
+    readonly List<ParticleSystem> portalParticles = new List<ParticleSystem>();
+    readonly HashSet<int> activatedPortals = new HashSet<int>();
+    readonly List<Material> portalMaterials = new List<Material>();
+    bool journeyReady;
     int lastDeath = -1;
     int lastClue = -1;
     int lastTheme = -1;
@@ -63,6 +80,8 @@ public class DungeonJourney : MonoBehaviour
         }
         art = gameObject.AddComponent<JourneyArt>();
         art.Initialize();
+        gateRumbleClip = MakeGateSound(false);
+        gateImpactClip = MakeGateSound(true);
         stone = MakeMaterial(new Color(.14f,.16f,.19f));
         metal = MakeMaterial(new Color(.28f,.22f,.12f));
         cloth = MakeMaterial(new Color(.26f,.07f,.1f));
@@ -80,6 +99,12 @@ public class DungeonJourney : MonoBehaviour
             Box("Hall right", new Vector3(1.6f,1.5f,z-6), new Vector3(.3f,3,12), stone);
             art.HangingLamp(root,new Vector3(0,2.1f,z-2));
             art.HangingLamp(root,new Vector3(0,2.1f,z-9));
+
+            // The light is ALWAYS visible, whether the answer was right or wrong.
+            // The existing wrong-answer death happens earlier at AtTrap (z - 4).
+            // Keep portal BEFORE AtExit (z - 10) so players can see/reach it.
+            CreateGoldenPortal(z - 8.8f, n);
+            CreateOneWayGate(z - 1.8f, n);
             if (n == count-1)
             {
                 Box("Final sealed gate", new Vector3(0,1.5f,z-12), new Vector3(3,3,.4f), metal);
@@ -113,6 +138,278 @@ public class DungeonJourney : MonoBehaviour
         rect.offsetMin = rect.offsetMax = Vector2.zero;
         SetFade(0);
         EnterRoom(0);
+        journeyReady = true;
+        Debug.Log($"[Angelic Alley V2] Built {count} golden portals and one-way gates. Press Play and expand Connected Chambers (runtime).");
+    }
+
+    // A raised gate drops behind the player once they're safely inside the hall.
+    // When the player retries the riddle, the current hallway gate lifts again.
+    void Update()
+    {
+        if (!journeyReady || ui == null || ui.playerMovement == null ||
+            Room < 0 || Room >= oneWayGates.Count)
+            return;
+
+        float playerZ = ui.playerMovement.transform.position.z;
+
+        if (playerZ > DoorZ - 0.5f)
+        {
+            // Respawn/reset in the riddle room: reopen the current gate.
+            if (gateClosed[Room] || gateAnimations[Room] != null)
+                SetGateState(Room, false);
+            activatedPortals.Remove(Room);
+        }
+        else if (playerZ < DoorZ - 3.2f &&
+                 !gateClosed[Room] && gateAnimations[Room] == null)
+        {
+            // The gate is behind the player, not on top of the controller.
+            int gateIndex = Room;
+            gateAnimations[gateIndex] = StartCoroutine(DropGate(gateIndex));
+        }
+
+        // Wrong answers are resolved at the existing z - 4 checkpoint.
+        // Correct-answer players can reach the portal farther down the hall.
+        if (playerZ < DoorZ - 7.8f && !activatedPortals.Contains(Room))
+        {
+            activatedPortals.Add(Room);
+            Debug.Log($"[Angelic Alley V2] Player reached the golden light in hallway {Room + 1}");
+            StartCoroutine(PlayAngelicBurst(Room));
+        }
+
+        // Soft continuous pulse so the distant light feels alive.
+        for (int i = 0; i < portalLights.Count; i++)
+        {
+            if (portalLights[i] != null)
+                portalLights[i].intensity = 6f + portalBoost[i] +
+                    Mathf.Sin(Time.time * 2.2f + i) * 0.55f;
+        }
+    }
+
+    void CreateOneWayGate(float z, int index)
+    {
+        GameObject gate = new GameObject("Animated one-way gothic gate " + (index + 1));
+        gate.transform.SetParent(root);
+        gate.transform.position = new Vector3(0, 0, z);
+
+        // The bars are physical colliders. When raised, they're above head height.
+        for (int bar = -3; bar <= 3; bar++)
+        {
+            GameObject rod = Box("Iron bar", new Vector3(bar * .42f, 1.5f, z),
+                new Vector3(.11f, 3f, .2f), metal);
+            rod.transform.SetParent(gate.transform, true);
+        }
+        foreach (float y in new float[] { .3f, 2.7f })
+        {
+            GameObject cross = Box("Gate crossbar", new Vector3(0, y, z),
+                new Vector3(2.9f, .17f, .2f), metal);
+            cross.transform.SetParent(gate.transform, true);
+        }
+
+        AudioSource source = gate.AddComponent<AudioSource>();
+        source.playOnAwake = false;
+        source.spatialBlend = 0.65f; // Audible from the player's position.
+        source.rolloffMode = AudioRolloffMode.Logarithmic;
+        source.minDistance = 2f;
+        source.maxDistance = 18f;
+        source.volume = 1f;
+
+        oneWayGates.Add(gate);
+        gateClosedPositions.Add(gate.transform.position);
+        gateAnimations.Add(null);
+        gateClosed.Add(false);
+        gateAudio.Add(source);
+        SetGateState(index, false); // Start visibly raised, not hidden.
+    }
+
+    // Stop any ongoing gate animation and snap open/closed for retry or progression.
+    void SetGateState(int index, bool closed)
+    {
+        if (gateAnimations[index] != null)
+        {
+            StopCoroutine(gateAnimations[index]);
+            gateAnimations[index] = null;
+        }
+
+        if (gateAudio[index] != null)
+            gateAudio[index].Stop();
+
+        GameObject gate = oneWayGates[index];
+        gate.SetActive(true);
+        gate.transform.position = gateClosedPositions[index] +
+            (closed ? Vector3.zero : Vector3.up * GateLiftHeight);
+        gateClosed[index] = closed;
+    }
+
+    IEnumerator DropGate(int index)
+    {
+        Transform gate = oneWayGates[index].transform;
+        Vector3 start = gate.position;
+        Vector3 end = gateClosedPositions[index];
+        AudioSource source = gateAudio[index];
+
+        if (source != null && gateRumbleClip != null)
+            source.PlayOneShot(gateRumbleClip, 0.9f);
+
+        float elapsed = 0f;
+        while (elapsed < GateDropDuration)
+        {
+            elapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(elapsed / GateDropDuration);
+
+            // Gradually accelerates then settles before hitting the ground.
+            float eased = t * t * (3f - 2f * t);
+            gate.position = Vector3.Lerp(start, end, eased);
+            yield return null;
+        }
+
+        gate.position = end;
+        gateClosed[index] = true;
+        gateAnimations[index] = null;
+
+        if (source != null && gateImpactClip != null)
+            source.PlayOneShot(gateImpactClip, 1f);
+
+        Debug.Log($"[Animated Alley Gate] Gate {index + 1} slammed shut behind the player.");
+    }
+
+    // Temporary synthetic sound. Can later be replaced with a real gate audio asset.
+    AudioClip MakeGateSound(bool impact)
+    {
+        const int sampleRate = 22050;
+        float duration = impact ? 0.65f : GateDropDuration;
+        int sampleCount = Mathf.CeilToInt(sampleRate * duration);
+        float[] samples = new float[sampleCount];
+        System.Random noise = new System.Random(impact ? 731 : 513);
+
+        for (int i = 0; i < sampleCount; i++)
+        {
+            float t = (float)i / sampleRate;
+            float hiss = (float)(noise.NextDouble() * 2.0 - 1.0);
+            float signal;
+            if (impact)
+            {
+                float decay = Mathf.Exp(-9f * t);
+                signal = decay * (0.45f * Mathf.Sin(t * 2f * Mathf.PI * 78f)
+                    + 0.25f * Mathf.Sin(t * 2f * Mathf.PI * 127f)
+                    + 0.35f * hiss);
+            }
+            else
+            {
+                float envelope = Mathf.Clamp01(t / 0.12f) *
+                    Mathf.Clamp01((duration - t) / 0.12f);
+                signal = envelope * (0.22f * Mathf.Sin(t * 2f * Mathf.PI * 55f)
+                    + 0.16f * Mathf.Sin(t * 2f * Mathf.PI * 112f)
+                    + 0.18f * hiss);
+            }
+            samples[i] = Mathf.Clamp(signal, -1f, 1f);
+        }
+
+        AudioClip clip = AudioClip.Create(
+            impact ? "Gate clang (generated)" : "Gate rumble (generated)",
+            sampleCount, 1, sampleRate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    void CreateGoldenPortal(float z, int index)
+    {
+        GameObject holder = new GameObject("Angelic light " + (index + 1));
+        holder.transform.SetParent(root);
+        holder.transform.position = new Vector3(0, 1.5f, z);
+
+        Light glow = holder.AddComponent<Light>();
+        glow.type = LightType.Point;
+        glow.color = new Color(1f, .85f, .48f);
+        glow.range = 10f;
+        glow.intensity = 6f;
+        glow.shadows = LightShadows.None;
+        portalLights.Add(glow);
+        portalBoost.Add(0f);
+
+        // A clearly visible, non-colliding golden disc marks the destination.
+        // We use unlit shading so it remains visible even in a very dark hallway.
+        Shader discShader = Shader.Find("Universal Render Pipeline/Unlit");
+        if (discShader == null) discShader = Shader.Find("Unlit/Color");
+        if (discShader == null) discShader = Shader.Find("Universal Render Pipeline/Lit");
+        if (discShader == null) discShader = Shader.Find("Standard");
+        Material discMat = new Material(discShader);
+        Color discColor = new Color(1f, 0.91f, 0.62f, 1f);
+        if (discMat.HasProperty("_BaseColor")) discMat.SetColor("_BaseColor", discColor);
+        if (discMat.HasProperty("_Color")) discMat.SetColor("_Color", discColor);
+        materials.Add(discMat);
+        GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        disc.name = "VISIBLE GOLDEN PORTAL (V2)";
+        disc.transform.SetParent(holder.transform, false);
+        disc.transform.localScale = new Vector3(1.85f, 2.75f, 0.18f);
+        disc.transform.localPosition = Vector3.zero;
+        disc.GetComponent<Renderer>().sharedMaterial = discMat;
+        Destroy(disc.GetComponent<Collider>());
+
+        // Two bright pillars and an arch outline (no colliders to block walking).
+        Material gold = MakeMaterial(new Color(1f, .74f, .25f));
+        gold.EnableKeyword("_EMISSION");
+        gold.SetColor("_EmissionColor", new Color(1f, .65f, .2f) * 2f);
+        foreach (float x in new float[]{-1.18f, 1.18f})
+        {
+            GameObject pillar = Box("Light column",
+                new Vector3(x, 1.5f, z), new Vector3(.10f, 2.6f, .10f),
+                gold, false);
+            pillar.transform.SetParent(holder.transform, true);
+        }
+        GameObject arch = Box("Light arch",
+            new Vector3(0, 2.8f, z), new Vector3(2.45f, .12f, .12f),
+            gold, false);
+        arch.transform.SetParent(holder.transform, true);
+
+        GameObject motes = new GameObject("Floating golden motes");
+        motes.transform.SetParent(holder.transform, false);
+        ParticleSystem particles = motes.AddComponent<ParticleSystem>();
+        var main = particles.main;
+        main.loop = true;
+        main.startLifetime = 1.8f;
+        main.startSpeed = .25f;
+        main.startSize = .09f;
+        main.maxParticles = 200;
+        main.startColor = new Color(1f, .86f, .44f, .9f);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        var emission = particles.emission;
+        emission.rateOverTime = 22f;
+        var shape = particles.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = new Vector3(2.3f, 2.4f, .6f);
+        // Use URP particles when available, without affecting the authored scene.
+        Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (particleShader != null)
+        {
+            Material particleMat = new Material(particleShader);
+            particleMat.SetColor("_BaseColor", new Color(1f, .86f, .48f));
+            portalMaterials.Add(particleMat);
+            motes.GetComponent<ParticleSystemRenderer>().sharedMaterial = particleMat;
+        }
+        particles.Play();
+        portalParticles.Add(particles);
+    }
+
+    IEnumerator PlayAngelicBurst(int index)
+    {
+        if (index < 0 || index >= portalParticles.Count)
+            yield break;
+
+        ParticleSystem particles = portalParticles[index];
+        if (particles != null)
+            particles.Emit(65);
+
+        // The existing RiddleUI still owns the actual room transition.
+        // This coroutine is visual only: it does NOT teleport or advance twice.
+        float t = 0f;
+        while (t < 1.5f)
+        {
+            t += Time.deltaTime;
+            float envelope = Mathf.Sin(Mathf.Clamp01(t / 1.5f) * Mathf.PI);
+            portalBoost[index] = envelope * 3f;
+            yield return null;
+        }
+        portalBoost[index] = 0f;
     }
 
     Material MakeMaterial(Color color)
@@ -142,6 +439,10 @@ public class DungeonJourney : MonoBehaviour
     public void EnterRoom(int index)
     {
         Room = index;
+        // Every completed room stays sealed; the current room is retryable.
+        for (int i = 0; i < oneWayGates.Count; i++)
+            SetGateState(i, i < index);
+        activatedPortals.Remove(index);
         ui.decisionDoor = doors[index];
         ui.decisionDoor.SetActive(true);
         ui.respawnPoint.SetPositionAndRotation(spawnStart + Vector3.back * index * 22, spawnRotation);
@@ -187,6 +488,9 @@ public class DungeonJourney : MonoBehaviour
     public void RestartJourney()
     {
         foreach (GameObject door in doors) door.SetActive(true);
+        for (int i = 0; i < oneWayGates.Count; i++)
+            SetGateState(i, false);
+        activatedPortals.Clear();
         SetFade(0);
         view.transform.localPosition = cameraPosition;
         view.transform.localRotation = cameraRotation;
@@ -260,6 +564,9 @@ public class DungeonJourney : MonoBehaviour
         if(oldOutcomeFloor != null) oldOutcomeFloor.SetActive(oldFloorActive);
         if(art != null) Destroy(art);
         if(clue != null) clue.SetPositionAndRotation(clueStart,clueRotation);
+        if (gateRumbleClip != null) Destroy(gateRumbleClip);
+        if (gateImpactClip != null) Destroy(gateImpactClip);
+        foreach(Material mat in portalMaterials) if(mat != null) Destroy(mat);
         foreach(Material mat in materials) if(mat != null) Destroy(mat);
         if(root != null) Destroy(root.gameObject);
     }
