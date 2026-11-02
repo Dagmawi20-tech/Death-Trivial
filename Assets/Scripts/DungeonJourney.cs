@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using TMPro;
 
 // Built at runtime so the authored scene and its Inspector references stay intact.
 public class DungeonJourney : MonoBehaviour
@@ -9,6 +10,8 @@ public class DungeonJourney : MonoBehaviour
     RiddleUI ui;
     Transform root;
     GameObject firstDoor;
+    GameObject deceptiveDoor; // Right-hand door of Riddle 3.
+    TextMeshProUGUI deceptionNotice;
     readonly List<GameObject> doors = new List<GameObject>();
     readonly List<Material> materials = new List<Material>();
     readonly List<Renderer> dressing = new List<Renderer>();
@@ -44,6 +47,10 @@ public class DungeonJourney : MonoBehaviour
     {
         "CrushingWalls", "FallingBlade", "OathEater", "SpikePit"
     };
+    // Only Riddle 3 has two separated doorways (all dimensions in Unity units).
+    const float TwinDoorX = 2.45f;
+    const float TwinDoorWidth = 1.55f;
+    const float TwinHallWidth = 8.6f;
     const float GateLiftHeight = 3.5f;
     const float GateDropDuration = 1.35f;
     readonly List<Light> portalLights = new List<Light>();
@@ -60,7 +67,33 @@ public class DungeonJourney : MonoBehaviour
     public bool AtTrap => ui.playerMovement.transform.position.z < DoorZ - 4f;
     public bool AtExit => ui.playerMovement.transform.position.z < DoorZ - 10f;
     public bool AtNextRoom => ui.playerMovement.transform.position.z < DoorZ - 13f;
-    public bool NearDoor => Vector3.Distance(Flat(ui.playerMovement.transform.position), Flat(ui.decisionDoor.transform.position)) <= ui.doorPromptDistance;
+    public bool NearDoor => DistanceToDoor(ui.decisionDoor) <= ui.doorPromptDistance ||
+        (Room == 2 && DistanceToDoor(deceptiveDoor) <= ui.doorPromptDistance);
+
+    float DistanceToDoor(GameObject door)
+    {
+        if (door == null || !door.activeInHierarchy || ui == null || ui.playerMovement == null)
+            return float.PositiveInfinity;
+        return Vector3.Distance(Flat(ui.playerMovement.transform.position),
+            Flat(door.transform.position));
+    }
+
+    // Both doors use the same question panel. The closest active door determines
+    // which penalty a wrong answer will receive.
+    public bool UsingDeceptiveDoor => Room == 2 && deceptiveDoor != null &&
+        DistanceToDoor(deceptiveDoor) < DistanceToDoor(ui.decisionDoor);
+
+    public void OpenAnsweredDoors()
+    {
+        if (Room == 2 && deceptiveDoor != null)
+            deceptiveDoor.SetActive(false);
+    }
+
+    public void ReopenCurrentDoors()
+    {
+        if (Room == 2 && deceptiveDoor != null)
+            deceptiveDoor.SetActive(true);
+    }
     Vector3 Flat(Vector3 p) { p.y = 0; return p; }
 
     public void Initialize(RiddleUI owner)
@@ -100,13 +133,17 @@ public class DungeonJourney : MonoBehaviour
         for (int n = 0; n < count; n++)
         {
             float z = firstDoor.transform.position.z - n * 22;
-            // Twelve metres between the exit of one chamber and the next entrance.
-            Box("Hall entry floor", new Vector3(0,-.25f,z-1.5f), new Vector3(3,.5f,3), stone);
-            trapFloors.Add(Box("Hinged trap floor", new Vector3(0,-.25f,z-5), new Vector3(3,.5f,4), stone));
-            Box("Hall exit floor", new Vector3(0,-.25f,z-9.5f), new Vector3(3,.5f,5), stone);
-            Box("Hall ceiling", new Vector3(0,3.2f,z-6), new Vector3(3,.4f,12), stone);
-            Box("Hall left", new Vector3(-1.6f,1.5f,z-6), new Vector3(.3f,3,12), stone);
-            Box("Hall right", new Vector3(1.6f,1.5f,z-6), new Vector3(.3f,3,12), stone);
+            // Riddle 3 has TWO far-apart doors. Its hall must be wide enough
+            // for both doorways to lead somewhere, not into a side wall.
+            bool twinHall = n == 2 && count >= 3;
+            float hallWidth = twinHall ? TwinHallWidth : 3f;
+            float wallX = hallWidth * .5f + .1f;
+            Box("Hall entry floor", new Vector3(0,-.25f,z-1.5f), new Vector3(hallWidth,.5f,3), stone);
+            trapFloors.Add(Box("Hinged trap floor", new Vector3(0,-.25f,z-5), new Vector3(hallWidth,.5f,4), stone));
+            Box("Hall exit floor", new Vector3(0,-.25f,z-9.5f), new Vector3(hallWidth,.5f,5), stone);
+            Box("Hall ceiling", new Vector3(0,3.2f,z-6), new Vector3(hallWidth,.4f,12), stone);
+            Box("Hall left", new Vector3(-wallX,1.5f,z-6), new Vector3(.3f,3,12), stone);
+            Box("Hall right", new Vector3(wallX,1.5f,z-6), new Vector3(.3f,3,12), stone);
             art.HangingLamp(root,new Vector3(0,2.1f,z-2));
             art.HangingLamp(root,new Vector3(0,2.1f,z-9));
 
@@ -114,7 +151,7 @@ public class DungeonJourney : MonoBehaviour
             // The existing wrong-answer death happens earlier at AtTrap (z - 4).
             // Keep portal BEFORE AtExit (z - 10) so players can see/reach it.
             CreateGoldenPortal(z - 8.8f, n);
-            CreateOneWayGate(z - 1.8f, n);
+            CreateOneWayGate(z - 1.8f, n, hallWidth);
             if (n == count-1)
             {
                 Box("Final sealed gate", new Vector3(0,1.5f,z-12), new Vector3(3,3,.4f), metal);
@@ -125,15 +162,57 @@ public class DungeonJourney : MonoBehaviour
             Box("Chamber roof", new Vector3(0,4.1f,center), new Vector3(10,.3f,10), stone);
             Box("West wall", new Vector3(-5,2,center), new Vector3(.3f,4,10), stone);
             Box("East wall", new Vector3(5,2,center), new Vector3(.3f,4,10), stone);
+            bool isThirdChamber = n == 1 && count >= 3;
             foreach (float end in new float[]{-5,5})
             {
-                foreach (float side in new float[]{-3,3})
-                    Box("Door wall", new Vector3(side,2,center+end), new Vector3(4,4,.3f), stone);
-                Box("Door lintel", new Vector3(0,3.5f,center+end), new Vector3(2,1,.3f), stone);
+                if (isThirdChamber && end < 0)
+                {
+                    // Two genuinely independent 1.90m openings:
+                    // [-3.40,-1.50] and [1.50,3.40].
+                    // A solid 3m central wall clearly divides the two doors.
+                    Box("Riddle 3 - left outer wall", new Vector3(-4.2f,2f,center+end),
+                        new Vector3(1.6f,4f,.3f), stone);
+                    Box("Riddle 3 - central dividing wall", new Vector3(0,2f,center+end),
+                        new Vector3(3f,4f,.3f), stone);
+                    Box("Riddle 3 - right outer wall", new Vector3(4.2f,2f,center+end),
+                        new Vector3(1.6f,4f,.3f), stone);
+                    foreach (float x in new float[]{-TwinDoorX, TwinDoorX})
+                        Box("Riddle 3 - door lintel", new Vector3(x,3.5f,center+end),
+                            new Vector3(1.9f,1f,.3f), stone);
+                }
+                else
+                {
+                    foreach (float side in new float[]{-3,3})
+                        Box("Door wall", new Vector3(side,2,center+end),
+                            new Vector3(4,4,.3f), stone);
+                    Box("Door lintel", new Vector3(0,3.5f,center+end),
+                        new Vector3(2,1,.3f), stone);
+                }
             }
-            GameObject door = Box("Question door " + (n+2), new Vector3(0,1.5f,center-5), new Vector3(1.9f,3,.2f), metal);
+
+            GameObject door;
+            if (isThirdChamber)
+            {
+                door = Box("Riddle 3 - LEFT door",
+                    new Vector3(-TwinDoorX,1.5f,center-5),
+                    new Vector3(TwinDoorWidth,3,.2f), metal);
+                deceptiveDoor = Box("Riddle 3 - RIGHT door",
+                    new Vector3(TwinDoorX,1.5f,center-5),
+                    new Vector3(TwinDoorWidth,3,.2f), metal);
+
+                // Draw the SAME gothic frame and ornamentation around BOTH
+                // doors, instead of the old single centered arch.
+                art.Room(root, center, door, true);
+                art.DecorateDoor(root, deceptiveDoor);
+            }
+            else
+            {
+                door = Box("Question door " + (n+2),
+                    new Vector3(0,1.5f,center-5),
+                    new Vector3(1.9f,3,.2f), metal);
+                art.Room(root,center,door);
+            }
             doors.Add(door);
-            art.Room(root,center,door);
             Lamp(new Vector3(0,3.2f,center), new Color(.8f,.64f,.43f), 1.2f, 9);
         }
         GameObject canvas = new GameObject("Death fade", typeof(Canvas), typeof(CanvasScaler));
@@ -146,6 +225,23 @@ public class DungeonJourney : MonoBehaviour
         RectTransform rect = image.GetComponent<RectTransform>();
         rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
         rect.offsetMin = rect.offsetMax = Vector2.zero;
+
+        // This text appears only after the false-success portal has been reached.
+        GameObject warning = new GameObject("The light lied - title",
+            typeof(RectTransform), typeof(TextMeshProUGUI));
+        warning.transform.SetParent(canvas.transform, false);
+        deceptionNotice = warning.GetComponent<TextMeshProUGUI>();
+        deceptionNotice.text = ui.deceptionMessage;
+        deceptionNotice.fontSize = 39;
+        deceptionNotice.alignment = TextAlignmentOptions.Center;
+        deceptionNotice.color = new Color(1f, .79f, .47f);
+        deceptionNotice.raycastTarget = false;
+        RectTransform noticeRect = warning.GetComponent<RectTransform>();
+        noticeRect.anchorMin = new Vector2(.07f, .34f);
+        noticeRect.anchorMax = new Vector2(.93f, .66f);
+        noticeRect.offsetMin = noticeRect.offsetMax = Vector2.zero;
+        warning.SetActive(false);
+
         SetFade(0);
         EnterRoom(0);
         journeyReady = true;
@@ -195,23 +291,26 @@ public class DungeonJourney : MonoBehaviour
         }
     }
 
-    void CreateOneWayGate(float z, int index)
+    void CreateOneWayGate(float z, int index, float hallWidth)
     {
         GameObject gate = new GameObject("Animated one-way gothic gate " + (index + 1));
         gate.transform.SetParent(root);
         gate.transform.position = new Vector3(0, 0, z);
 
-        // The bars are physical colliders. When raised, they're above head height.
-        for (int bar = -3; bar <= 3; bar++)
+        // Fill the entire width of the third hallway too, so players
+        // cannot bypass its one-way gate by using the second doorway.
+        int barsPerSide = hallWidth > 4f ? 10 : 3;
+        float spacing = hallWidth > 4f ? .42f : .42f;
+        for (int bar = -barsPerSide; bar <= barsPerSide; bar++)
         {
-            GameObject rod = Box("Iron bar", new Vector3(bar * .42f, 1.5f, z),
+            GameObject rod = Box("Iron bar", new Vector3(bar * spacing, 1.5f, z),
                 new Vector3(.11f, 3f, .2f), metal);
             rod.transform.SetParent(gate.transform, true);
         }
         foreach (float y in new float[] { .3f, 2.7f })
         {
             GameObject cross = Box("Gate crossbar", new Vector3(0, y, z),
-                new Vector3(2.9f, .17f, .2f), metal);
+                new Vector3(hallWidth - .15f, .17f, .2f), metal);
             cross.transform.SetParent(gate.transform, true);
         }
 
@@ -570,6 +669,8 @@ public class DungeonJourney : MonoBehaviour
         activatedPortals.Remove(index);
         ui.decisionDoor = doors[index];
         ui.decisionDoor.SetActive(true);
+        if (deceptiveDoor != null)
+            deceptiveDoor.SetActive(index == 2);
         ui.respawnPoint.SetPositionAndRotation(spawnStart + Vector3.back * index * 22, spawnRotation);
         ui.roomLight.transform.position = new Vector3(0,3,-22*index);
         DressRoom();
@@ -610,19 +711,39 @@ public class DungeonJourney : MonoBehaviour
             clue.SetPositionAndRotation(spot,clueRotation);
         }
     }
-    public void RestartJourney()
+    public void RestartJourney(bool preserveFade = false)
     {
         if (deathAudio != null) deathAudio.Stop();
         foreach (GameObject door in doors) door.SetActive(true);
         for (int i = 0; i < oneWayGates.Count; i++)
             SetGateState(i, false);
         activatedPortals.Clear();
-        SetFade(0);
+        if (!preserveFade) SetFade(0);
+        if (deceptionNotice != null) deceptionNotice.gameObject.SetActive(false);
         view.transform.localPosition = cameraPosition;
         view.transform.localRotation = cameraRotation;
         EnterRoom(0);
     }
     void SetFade(float alpha) { fade.color = new Color(0,0,0,alpha); }
+
+    public void ShowDeceptionNotice(bool show)
+    {
+        if (deceptionNotice != null)
+            deceptionNotice.gameObject.SetActive(show);
+    }
+
+    public IEnumerator FadeForDeception(float start, float end, float duration)
+    {
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+            SetFade(Mathf.Lerp(start, end, Mathf.Clamp01(elapsed / duration)));
+            yield return null;
+        }
+        SetFade(end);
+    }
+
     public IEnumerator PlayDeath()
     {
         lastDeath = Different(4,lastDeath);

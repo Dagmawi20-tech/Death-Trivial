@@ -47,7 +47,7 @@ public class JourneyArt : MonoBehaviour
         go.transform.SetParent(parent,false); go.transform.localPosition=p; go.transform.localScale=scale;
         go.GetComponent<MeshFilter>().sharedMesh=spike; go.GetComponent<Renderer>().sharedMaterial=mat; return go;
     }
-    public void Room(Transform root, float center, GameObject door)
+    public void Room(Transform root, float center, GameObject door, bool twinFront = false)
     {
         Transform room=Group("Carved chamber architecture",root,new Vector3(0,0,center));
         foreach(int side in new[]{-1,1})
@@ -68,13 +68,36 @@ public class JourneyArt : MonoBehaviour
         }
         foreach(float end in new[]{-4.77f,4.77f})
         {
-            foreach(int side in new[]{-1,1})
+            // Riddle 3 has two spaced arches on the EXIT wall,
+            // but retains the original single arch on the entrance wall.
+            if (twinFront && end < 0)
             {
-                Part("Portal pillar",room,new Vector3(side*1.16f,1.5f,end),new Vector3(.27f,3,.35f),basalt);
-                for(int k=0;k<5;k++) Part("Portal stone band",room,new Vector3(side*1.16f,.3f+k*.6f,end),new Vector3(.31f,.08f,.39f),brass);
-                Beam("Pointed arch",room,new Vector3(side*1.16f,3,end),new Vector3(0,3.85f,end),.18f,basalt);
+                foreach(float doorX in new[]{-2.45f,2.45f})
+                    DrawDoorArch(room, doorX, end, .92f);
             }
+            else DrawDoorArch(room, 0, end, 1.16f);
         }
+        DecorateDoor(root, door);
+    }
+
+    void DrawDoorArch(Transform room, float doorX, float z, float halfWidth)
+    {
+        foreach(int side in new[]{-1,1})
+        {
+            float x = doorX + side * halfWidth;
+            Part("Portal pillar",room,new Vector3(x,1.5f,z),
+                new Vector3(.27f,3f,.35f),basalt);
+            for(int k=0;k<5;k++)
+                Part("Portal stone band",room,new Vector3(x,.3f+k*.6f,z),
+                    new Vector3(.31f,.08f,.39f),brass);
+            Beam("Pointed arch",room,new Vector3(x,3f,z),
+                new Vector3(doorX,3.8f,z),.18f,basalt);
+        }
+    }
+
+    // Used twice for Riddle 3 so neither door looks like a blank primitive.
+    public void DecorateDoor(Transform root, GameObject door)
+    {
         // Parent in world space to cancel the door's non-uniform primitive scale.
         Transform trim=Group("Forged door face",root,door.transform.position+Vector3.forward*.12f);
         Part("Inset dark panel",trim,Vector3.zero,new Vector3(1.65f,2.7f,.035f),iron);
