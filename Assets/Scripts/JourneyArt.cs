@@ -7,6 +7,73 @@ public class JourneyArt : MonoBehaviour
     readonly List<Material> owned = new List<Material>();
     Material basalt, brass, iron, bone, eyes, glow;
     Mesh spike;
+    // Each lantern keeps its own flicker timing; no gameplay RNG is touched.
+    sealed class LanternFlicker
+    {
+        public Light light;
+        public Renderer ember;
+        public MaterialPropertyBlock emberProperties;
+        public System.Random random;
+        public float seed;
+        public float normalIntensity;
+        public float nextStutter;
+        public float stutterUntil;
+    }
+
+    readonly List<LanternFlicker> flickeringLanterns = new List<LanternFlicker>();
+
+    [Header("Haunted Lanterns (generated at runtime)")]
+    [Range(0f, 1f)]
+    public float flickerStrength = 1f; // 0 = steady, 1 = full spooky flicker
+
+    [Min(1f)] public float stutterMinInterval = 6f;
+    [Min(1f)] public float stutterMaxInterval = 15f;
+
+    // Animate the existing lantern Lights and their glowing embers.
+    // This never changes the angelic portals, room lights, or trap lighting.
+    void Update()
+    {
+        float now = Time.time;
+        for (int i = 0; i < flickeringLanterns.Count; i++)
+        {
+            LanternFlicker lamp = flickeringLanterns[i];
+            if (lamp.light == null) continue;
+
+            // Smooth irregular changes, with a faster shimmer layered over them.
+            float slow = Mathf.PerlinNoise(lamp.seed, now * 2.8f);
+            float fast = Mathf.PerlinNoise(lamp.seed + 37.7f, now * 12f);
+            float brightness = Mathf.Lerp(0.68f, 1.32f, slow * 0.7f + fast * 0.3f);
+
+            // Occasionally a lantern struggles for a fraction of a second.
+            if (now >= lamp.nextStutter)
+            {
+                lamp.stutterUntil = now + 0.15f + (float)lamp.random.NextDouble() * 0.25f;
+                float minimum = Mathf.Max(1f, stutterMinInterval);
+                float maximum = Mathf.Max(minimum, stutterMaxInterval);
+                lamp.nextStutter = now + minimum +
+                    (float)lamp.random.NextDouble() * (maximum - minimum);
+            }
+
+            if (now < lamp.stutterUntil)
+            {
+                // Uneven, quick dark pulses before the light recovers.
+                brightness *= Mathf.Sin(now * 77f + lamp.seed) > 0.1f ? 0.22f : 0.57f;
+            }
+
+            brightness = Mathf.Lerp(1f, brightness, flickerStrength);
+            lamp.light.intensity = lamp.normalIntensity * brightness;
+
+            // Individual material property blocks keep each ember independent
+            // without changing the shared golden material for every lantern.
+            if (lamp.ember != null)
+            {
+                lamp.emberProperties.SetColor("_EmissionColor",
+                    new Color(.65f, .29f, .07f) * (1.5f * brightness));
+                lamp.ember.SetPropertyBlock(lamp.emberProperties);
+            }
+        }
+    }
+
     public void Initialize()
     {
         basalt = Mat(new Color(.09f,.105f,.12f));
@@ -123,10 +190,25 @@ public class JourneyArt : MonoBehaviour
         foreach(float y in new[]{-.2f,.3f}) Part("Lantern cap",lamp,new Vector3(0,y,0),new Vector3(.32f,.06f,.32f),iron);
         foreach(float x in new[]{-.14f,.14f}) foreach(float z in new[]{-.14f,.14f})
             Beam("Cage bar",lamp,new Vector3(x,-.2f,z),new Vector3(x,.3f,z),.025f,brass);
-        Part("Amber ember",lamp,new Vector3(0,.02f,0),new Vector3(.08f,.23f,.08f),glow,PrimitiveType.Sphere);
+        Renderer ember = Part("Amber ember",lamp,new Vector3(0,.02f,0),
+            new Vector3(.08f,.23f,.08f),glow,PrimitiveType.Sphere).GetComponent<Renderer>();
         Light light=lamp.gameObject.AddComponent<Light>(); light.type=LightType.Point;
         light.color=new Color(1,.48f,.17f); light.intensity=.24f; light.range=3.8f;
         light.shadows=LightShadows.None;
+
+        // Register the existing procedural lantern for independent flickering.
+        int index = flickeringLanterns.Count;
+        var random = new System.Random(5831 + index * 7919);
+        flickeringLanterns.Add(new LanternFlicker
+        {
+            light = light,
+            ember = ember,
+            emberProperties = new MaterialPropertyBlock(),
+            random = random,
+            seed = 2.13f + index * 17.71f,
+            normalIntensity = light.intensity,
+            nextStutter = Time.time + 4f + (float)random.NextDouble() * 10f
+        });
     }
     public GameObject Monster(Transform root, Vector3 p)
     {
