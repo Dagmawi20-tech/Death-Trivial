@@ -59,6 +59,7 @@ public class RiddleUI : MonoBehaviour
     private float startingLightIntensity;
     public TMP_Text livesText;
     private int lives = 3;
+    private HeartLivesUI heartLivesUI;
     public Transform respawnPoint;
     private bool isRespawning;
     public GameObject gameOverPanel;
@@ -143,7 +144,13 @@ public class RiddleUI : MonoBehaviour
         startingLightColor = roomLight.color;
         startingLightIntensity = roomLight.intensity;
         SetPanelOpen(false);
-        livesText.text = "Lives: " + lives;
+        // Keep the integer "lives" for gameplay, but show animated hearts.
+        // Disable only the old text component; no Inspector changes are needed.
+        if (livesText != null) livesText.enabled = false;
+        heartLivesUI = GetComponent<HeartLivesUI>();
+        if (heartLivesUI == null)
+            heartLivesUI = gameObject.AddComponent<HeartLivesUI>();
+        heartLivesUI.SetLives(lives, false);
         gameOverPanel.SetActive(false);
         victoryPanel.SetActive(false);
         DisplayCurrentRiddle();
@@ -271,7 +278,9 @@ public class RiddleUI : MonoBehaviour
         mouseLook.enabled = false;
         roomLight.color = Color.red;
         lives--;
-        livesText.text = "Lives: " + lives;
+        // Only an actual death removes a heart; the deception does not.
+        if (heartLivesUI != null)
+            heartLivesUI.SetLives(lives, true);
         yield return journey.PlayDeath();
         if (lives > 0)
         {
@@ -389,7 +398,8 @@ public class RiddleUI : MonoBehaviour
 
         // Restore all three lives.
         lives = 3;
-        livesText.text = "Lives: " + lives;
+        if (heartLivesUI != null)
+            heartLivesUI.SetLives(lives, false);
 
         // Reset the room immediately.
         StartCoroutine(RespawnPlayer(false));

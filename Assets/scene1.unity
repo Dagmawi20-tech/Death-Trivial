@@ -4144,6 +4144,9 @@ GameObject:
   - component: {fileID: 1400582813}
   - component: {fileID: 1400582812}
   - component: {fileID: 1400582814}
+  - component: {fileID: 1400582815}
+  - component: {fileID: 1400582816}
+  - component: {fileID: 1400582817}
   m_Layer: 0
   m_Name: GameManager
   m_TagString: Untagged
@@ -4285,6 +4288,81 @@ MonoBehaviour:
   subtitleColor: {r: 1, g: 0.92, b: 0.82, a: 1}
   boyColor: {r: 1, g: 0.18, b: 0.15, a: 1}
   playRisingSting: 1
+--- !u!114 &1400582815
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1400582811}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2327e3c650bf1df4695cf88b9029e31b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HauntedDungeonFog
+  enableFog: 1
+  fogColor: {r: 0.09019608, g: 0.07450981, b: 0.0627451, a: 1}
+  fogStartDistance: 3
+  fogEndDistance: 32
+--- !u!114 &1400582816
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1400582811}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ac5bff62e9e6143438432da1b5727334, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HeartLivesUI
+  showHearts: 0
+  showLivesTextWhenHidden: 1
+  heartSprite: {fileID: 0}
+  heartColor: {r: 0.95, g: 0.12, b: 0.22, a: 1}
+  emptyHeartColor: {r: 0.25, g: 0.1, b: 0.14, a: 0.32}
+  heartbeatStrength: 0.1
+  heartbeatSpeed: 0.85
+--- !u!114 &1400582817
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1400582811}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de9fe7164166a0048a60604998c6407f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DeathTrivialMainMenu
+  showMenuOnStart: 1
+  gameTitle: DEATH TRIVIAL
+  subtitle: EVERY ANSWER HAS A CONSEQUENCE
+  betaLabel: BETA VERSION
+  offlineLabel: OFFLINE
+  onlineLabel: ONLINE
+  multiplayerLabel: MULTIPLAYER
+  wakeUpDuration: 3.6
+  menuFadeToBlackTime: 0.6
+  dreamBlackHold: 0.4
+  initialCameraDrop: 0.85
+  initialHeadTilt: 18
+  optionalWakeUpSound: {fileID: 0}
+  enableDreamBlur: 1
+  dreamBlurStrength: 1
+  dreamBlurClearBy: 0.85
+  dreamBlurFocalLength: 85
+  dreamBlurAperture: 1.2
+  whiteFlashHold: 0.201
+  playFlashSound: 1
+  flashSoundVolume: 0.3
+  optionalFlashSound: {fileID: 8300000, guid: d09cfb28a2134964384036fc359cbcd2, type: 3}
+  oathKeeperWelcomeVoice: {fileID: 8300000, guid: d503bcb955056934fb4960fdd639b9ce, type: 3}
+  oathKeeperVolume: 0.9
+  voiceStartIntoWake: 0.45
+  holdAfterVoice: 0.25
+  backgroundColor: {r: 0.055, g: 0.045, b: 0.06, a: 1}
+  accentColor: {r: 0.84, g: 0.66, b: 0.38, a: 1}
 --- !u!1 &1402259197
 GameObject:
   m_ObjectHideFlags: 0
