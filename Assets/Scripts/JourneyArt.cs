@@ -212,6 +212,8 @@ public class JourneyArt : MonoBehaviour
     }
     public GameObject Monster(Transform root, Vector3 p)
     {
+        GameObject imported = ImportedGameArt.Monster(root,p);
+        if(imported != null) return imported;
         Transform beast=Group("The Oath Eater",root,p);
         Part("Emaciated torso",beast,new Vector3(0,1.35f,0),new Vector3(.55f,.95f,.3f),iron,PrimitiveType.Sphere);
         Part("Bone mask",beast,new Vector3(0,2.05f,.14f),new Vector3(.39f,.52f,.24f),bone,PrimitiveType.Sphere);

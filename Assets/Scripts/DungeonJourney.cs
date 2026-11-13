@@ -10,12 +10,22 @@ public class DungeonJourney : MonoBehaviour
     RiddleUI ui;
     Transform root;
     GameObject firstDoor;
+    GameObject escapeDoor;
+    bool escapeUnlocked;
+    float escapeDoorZ;
+    public bool InsideEscapeRoom => escapeUnlocked && SmoothDungeonDoor.For(escapeDoor).IsOpen &&
+        ui.playerMovement.transform.position.z < escapeDoorZ-1.5f &&
+        ui.playerMovement.transform.position.z > escapeDoorZ-9.5f &&
+        Mathf.Abs(ui.playerMovement.transform.position.x)<4.8f;
     GameObject deceptiveDoor; // Right-hand door of Riddle 3.
     TextMeshProUGUI deceptionNotice;
     readonly List<GameObject> doors = new List<GameObject>();
     readonly List<Material> materials = new List<Material>();
     readonly List<Renderer> dressing = new List<Renderer>();
     Transform clue;
+    GameObject importedBoard;
+    Collider originalClueCollider;
+    bool originalClueActive;
     Vector3 clueStart;
     Quaternion clueRotation;
     Vector3 spawnStart;
@@ -85,14 +95,16 @@ public class DungeonJourney : MonoBehaviour
 
     public void OpenAnsweredDoors()
     {
+        SmoothDungeonDoor.For(ui.decisionDoor).Open();
         if (Room == 2 && deceptiveDoor != null)
-            deceptiveDoor.SetActive(false);
+            SmoothDungeonDoor.For(deceptiveDoor).Open();
     }
 
     public void ReopenCurrentDoors()
     {
+        SmoothDungeonDoor.For(ui.decisionDoor).Close();
         if (Room == 2 && deceptiveDoor != null)
-            deceptiveDoor.SetActive(true);
+            SmoothDungeonDoor.For(deceptiveDoor).Close();
     }
     Vector3 Flat(Vector3 p) { p.y = 0; return p; }
 
@@ -122,6 +134,11 @@ public class DungeonJourney : MonoBehaviour
         }
         art = gameObject.AddComponent<JourneyArt>();
         art.Initialize();
+        foreach(string surfaceName in new[]{"Floor","Ceiling","BackWall","RightWall","LeftWall","FrontWallLeft","FrontWallRight"})
+        {
+            GameObject surface=GameObject.Find(surfaceName);
+            if(surface!=null) ImportedGameArt.Surface(surface);
+        }
         gateRumbleClip = MakeGateSound(false);
         gateImpactClip = MakeGateSound(true);
         InitializeDeathAudio();
@@ -154,7 +171,7 @@ public class DungeonJourney : MonoBehaviour
             CreateOneWayGate(z - 1.8f, n, hallWidth);
             if (n == count-1)
             {
-                Box("Final sealed gate", new Vector3(0,1.5f,z-12), new Vector3(3,3,.4f), metal);
+                BuildEscapeRoom(z-12);
                 continue;
             }
             float center = -(n+1)*22f;
@@ -257,6 +274,13 @@ public class DungeonJourney : MonoBehaviour
             return;
 
         float playerZ = ui.playerMovement.transform.position.z;
+        if(playerZ < DoorZ-2.8f)
+        {
+            SmoothDungeonDoor.For(ui.decisionDoor).Close();
+            if(Room==2 && deceptiveDoor!=null) SmoothDungeonDoor.For(deceptiveDoor).Close();
+        }
+        if(escapeUnlocked && playerZ < escapeDoorZ+3f)
+            SmoothDungeonDoor.For(escapeDoor).Open();
 
         if (playerZ > DoorZ - 0.5f)
         {
@@ -650,6 +674,37 @@ public class DungeonJourney : MonoBehaviour
         go.transform.position = position; go.transform.localScale = size;
         go.GetComponent<Renderer>().sharedMaterial = mat;
         if (!solid) go.GetComponent<Collider>().enabled = false;
+        if(solid) ImportedGameArt.Surface(go);
+        return go;
+    }
+    public void UnlockEscape() { escapeUnlocked=true; }
+    void BuildEscapeRoom(float doorwayZ)
+    {
+        escapeDoorZ=doorwayZ;
+        Material white=MakeMaterial(new Color(.96f,.97f,1f));
+        white.EnableKeyword("_EMISSION");
+        white.SetColor("_EmissionColor",new Color(.7f,.72f,.8f));
+        // Separate white architecture avoids applying dungeon skins to the sanctuary.
+        WhiteBlock("Sanctuary ground",new Vector3(0,-.25f,doorwayZ-5),new Vector3(10,.5f,10),white);
+        WhiteBlock("Sanctuary top",new Vector3(0,4.2f,doorwayZ-5),new Vector3(10,.3f,10),white);
+        foreach(int side in new[]{-1,1})
+        {
+            WhiteBlock("Sanctuary side",new Vector3(side*5,2,doorwayZ-5),new Vector3(.3f,4,10),white);
+            WhiteBlock("Sanctuary entrance",new Vector3(side*3.25f,2,doorwayZ),new Vector3(3.5f,4,.35f),white);
+        }
+        WhiteBlock("Sanctuary back",new Vector3(0,2,doorwayZ-10),new Vector3(10,4,.3f),white);
+        WhiteBlock("Sanctuary lintel",new Vector3(0,3.6f,doorwayZ),new Vector3(3,1.2f,.35f),white);
+        escapeDoor=WhiteBlock("Final escape door",new Vector3(0,1.5f,doorwayZ),new Vector3(2.95f,3,.3f),metal);
+        art.DecorateDoor(root,escapeDoor);
+        SmoothDungeonDoor.For(escapeDoor);
+        Lamp(new Vector3(0,3.3f,doorwayZ-4),Color.white,3f,12f);
+    }
+    GameObject WhiteBlock(string name,Vector3 position,Vector3 size,Material material)
+    {
+        GameObject go=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name=name;go.transform.SetParent(root);
+        go.transform.position=position;go.transform.localScale=size;
+        go.GetComponent<Renderer>().sharedMaterial=material;
         return go;
     }
     void Lamp(Vector3 position, Color color, float intensity, float range)
@@ -668,7 +723,7 @@ public class DungeonJourney : MonoBehaviour
             SetGateState(i, i < index);
         activatedPortals.Remove(index);
         ui.decisionDoor = doors[index];
-        ui.decisionDoor.SetActive(true);
+        SmoothDungeonDoor.For(ui.decisionDoor).Close(true);
         if (deceptiveDoor != null)
             deceptiveDoor.SetActive(index == 2);
         ui.respawnPoint.SetPositionAndRotation(spawnStart + Vector3.back * index * 22, spawnRotation);
@@ -702,19 +757,45 @@ public class DungeonJourney : MonoBehaviour
         }
         if (clue != null)
         {
-            lastClue = Different(6,lastClue);
-            int side = lastClue < 3 ? -1 : 1;
-            float z = center-3+(lastClue%3)*3;
-            // A dedicated low ledge keeps the original collider unobstructed and within reach.
-            Vector3 spot = new Vector3(side*4.35f,.85f,z-.8f);
-            dressing.Add(Box("Clue ledge",spot+Vector3.down*.1f,new Vector3(.7f,.14f,.65f),stone).GetComponent<Renderer>());
-            clue.SetPositionAndRotation(spot,clueRotation);
+            lastClue = Different(12,lastClue);
+            int side = lastClue < 6 ? -1 : 1;
+            float z = center-3+((lastClue%6)/2)*3;
+            // Place the small board in the gaps beside the room's book plinths.
+            // Both sides of each plinth are reachable from the central aisle.
+            float offset = (lastClue % 2 == 0 ? -.95f : .95f);
+            float boardHeight = Random.Range(1.3f, 2.05f);
+            Vector3 spot = new Vector3(side*4.25f,boardHeight,z+offset);
+            ui.clueInspection.inspectDistance = 2.2f;
+            if(importedBoard==null)
+            {
+                importedBoard=ImportedGameArt.Model("Board",root,Vector3.zero,new Vector3(.65f,.76f,.12f),Quaternion.identity);
+                if(importedBoard!=null)
+                {
+                    originalClueCollider=ui.clueInspection.clueCollider;
+                    originalClueActive=clue.gameObject.activeSelf;
+                    BoxCollider target=importedBoard.AddComponent<BoxCollider>();
+                    Bounds bounds=ImportedGameArt.BoundsOf(importedBoard);
+                    target.center=importedBoard.transform.InverseTransformPoint(bounds.center);
+                    target.size=new Vector3(bounds.size.x/importedBoard.transform.lossyScale.x,bounds.size.y/importedBoard.transform.lossyScale.y,bounds.size.z/importedBoard.transform.lossyScale.z);
+                    ui.clueInspection.clueCollider=target;
+                    clue.gameObject.SetActive(false);
+                }
+            }
+            if(importedBoard!=null)
+            {
+                importedBoard.transform.position=spot;
+                importedBoard.transform.rotation=Quaternion.Euler(0,side<0?90:-90,Random.Range(-6f,6f));
+            }
+            else clue.SetPositionAndRotation(spot,clueRotation);
         }
     }
     public void RestartJourney(bool preserveFade = false)
     {
         if (deathAudio != null) deathAudio.Stop();
-        foreach (GameObject door in doors) door.SetActive(true);
+        foreach (GameObject door in doors) SmoothDungeonDoor.For(door).Close(true);
+        if(deceptiveDoor!=null) SmoothDungeonDoor.For(deceptiveDoor).Close(true);
+        escapeUnlocked=false;
+        if(escapeDoor!=null) SmoothDungeonDoor.For(escapeDoor).Close(true);
         for (int i = 0; i < oneWayGates.Count; i++)
             SetGateState(i, false);
         activatedPortals.Clear();
@@ -811,6 +892,11 @@ public class DungeonJourney : MonoBehaviour
     {
         if(oldOutcomeFloor != null) oldOutcomeFloor.SetActive(oldFloorActive);
         if(art != null) Destroy(art);
+        if(originalClueCollider!=null)
+        {
+            ui.clueInspection.clueCollider=originalClueCollider;
+            clue.gameObject.SetActive(originalClueActive);
+        }
         if(clue != null) clue.SetPositionAndRotation(clueStart,clueRotation);
         if (gateRumbleClip != null) Destroy(gateRumbleClip);
         if (gateImpactClip != null) Destroy(gateImpactClip);

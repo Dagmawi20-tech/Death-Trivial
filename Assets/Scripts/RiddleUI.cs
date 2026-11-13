@@ -167,9 +167,9 @@ public class RiddleUI : MonoBehaviour
         if (journey != null && answerLocked && !isRespawning && !resolvingDeath)
         {
             if (!answerResolved && journey.AtTrap) ResolveHallwayAnswer();
-            if (hallwayPassed && (journey.AtNextRoom ||
-                (deceptiveSuccessPending && journey.AtExit) ||
-                (currentRiddleIndex == riddles.Count - 1 && journey.AtExit))) ReachNextChamber();
+            bool finalRiddle=currentRiddleIndex==riddles.Count-1;
+            if (hallwayPassed && (finalRiddle ? journey.InsideEscapeRoom :
+                (journey.AtNextRoom || (deceptiveSuccessPending && journey.AtExit)))) ReachNextChamber();
         }
 
         if (answerLocked || isRespawning ||
@@ -238,7 +238,6 @@ public class RiddleUI : MonoBehaviour
         confirmButton.interactable = false;
 
         SetPanelOpen(false);
-        decisionDoor.SetActive(false);
         journey.OpenAnsweredDoors();
     }
 
@@ -252,6 +251,7 @@ public class RiddleUI : MonoBehaviour
         if (selectedAnswer == riddles[currentRiddleIndex].correctAnswerIndex)
         {
             hallwayPassed = true;
+            if(currentRiddleIndex==riddles.Count-1) journey.UnlockEscape();
             if (outcomeAudio != null && correctAnswerSound != null)
                 outcomeAudio.PlayOneShot(correctAnswerSound);
 
@@ -309,7 +309,46 @@ public class RiddleUI : MonoBehaviour
         {
             playerMovement.enabled = false;
             mouseLook.enabled = false;
+            StyleEscapePanel();
+            int messageIndex = 0;
+            foreach (TMP_Text text in victoryPanel.GetComponentsInChildren<TMP_Text>(true))
+            {
+                Button button = text.GetComponentInParent<Button>(true);
+                text.alignment = TextAlignmentOptions.Center;
+                text.enableAutoSizing = true;
+                text.fontSizeMin = 16;
+                text.richText = false;
+                text.raycastTarget = false;
+                RectTransform rect = text.rectTransform;
+                if (button != null)
+                {
+                    text.text = "RETURN";
+                    text.color = new Color(.88f, .77f, .52f);
+                    text.characterSpacing = 5f;
+                    text.fontSizeMax = 30;
+                    RectTransform buttonRect = (RectTransform)button.transform;
+                    buttonRect.anchorMin = new Vector2(0.35f, 0.28f);
+                    buttonRect.anchorMax = new Vector2(0.65f, 0.38f);
+                    buttonRect.offsetMin = buttonRect.offsetMax = Vector2.zero;
+                    rect.anchorMin = Vector2.zero;
+                    rect.anchorMax = Vector2.one;
+                    rect.offsetMin = new Vector2(12, 6);
+                    rect.offsetMax = new Vector2(-12, -6);
+                    continue;
+                }
+                bool heading = messageIndex++ == 0;
+                text.text = heading ? "YOU ESCAPED" : "Would you like to return again?";
+                text.fontSizeMax = heading ? 56 : 26;
+                text.color = heading ? new Color(.93f, .84f, .64f) : new Color(.76f, .75f, .70f);
+                text.characterSpacing = heading ? 9f : 1f;
+                text.fontStyle = heading ? FontStyles.Bold : FontStyles.Normal;
+                rect.anchorMin = new Vector2(0.1f, heading ? 0.57f : 0.43f);
+                rect.anchorMax = new Vector2(0.9f, heading ? 0.72f : 0.55f);
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                text.margin = Vector4.zero;
+            }
             victoryPanel.SetActive(true);
+            StartCoroutine(FadeEscapePanel());
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             return;
@@ -326,6 +365,71 @@ public class RiddleUI : MonoBehaviour
         DisplayCurrentRiddle();
     }
 
+    private void StyleEscapePanel()
+    {
+        Image backdrop = victoryPanel.GetComponent<Image>();
+        if (backdrop != null)
+        {
+            backdrop.sprite = null;
+            backdrop.color = new Color(.018f, .024f, .028f, .92f);
+        }
+        Color gold = new Color(.61f, .49f, .28f, .8f);
+        EscapeRule("Upper gold rule", new Vector2(.24f, .77f), new Vector2(.76f, .77f), gold);
+        EscapeRule("Lower gold rule", new Vector2(.24f, .22f), new Vector2(.76f, .22f), gold);
+        EscapeRule("Left border", new Vector2(.18f, .22f), new Vector2(.18f, .77f), gold);
+        EscapeRule("Right border", new Vector2(.82f, .22f), new Vector2(.82f, .77f), gold);
+        EscapeRule("Heading divider", new Vector2(.43f, .56f), new Vector2(.57f, .56f), gold);
+        foreach (Button button in victoryPanel.GetComponentsInChildren<Button>(true))
+        {
+            if (button.image == null) continue;
+            button.image.sprite = null;
+            button.image.color = Color.white;
+            button.transition = Selectable.Transition.ColorTint;
+            ColorBlock colors = button.colors;
+            colors.normalColor = new Color(.10f, .105f, .10f);
+            colors.highlightedColor = new Color(.23f, .20f, .14f);
+            colors.selectedColor = colors.highlightedColor;
+            colors.pressedColor = new Color(.34f, .27f, .16f);
+            colors.fadeDuration = .2f;
+            button.colors = colors;
+            Outline outline = button.GetComponent<Outline>();
+            if (outline == null) outline = button.gameObject.AddComponent<Outline>();
+            outline.effectColor = gold;
+            outline.effectDistance = new Vector2(1, -1);
+        }
+    }
+
+    private void EscapeRule(string name, Vector2 min, Vector2 max, Color color)
+    {
+        if (victoryPanel.transform.Find(name) != null) return;
+        GameObject rule = new GameObject(name, typeof(RectTransform), typeof(Image));
+        rule.transform.SetParent(victoryPanel.transform, false);
+        RectTransform rect = (RectTransform)rule.transform;
+        rect.anchorMin = min;
+        rect.anchorMax = max;
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(min.x == max.x ? 1 : 0, min.y == max.y ? 1 : 0);
+        Image image = rule.GetComponent<Image>();
+        image.color = color;
+        image.raycastTarget = false;
+    }
+
+    private IEnumerator FadeEscapePanel()
+    {
+        CanvasGroup group = victoryPanel.GetComponent<CanvasGroup>();
+        if (group == null) group = victoryPanel.AddComponent<CanvasGroup>();
+        group.interactable = false;
+        group.alpha = 0;
+        float elapsed = 0;
+        while (elapsed < .8f)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            group.alpha = Mathf.SmoothStep(0, 1, elapsed / .8f);
+            yield return null;
+        }
+        group.alpha = 1;
+        group.interactable = true;
+    }
     private IEnumerator ReturnToFirstRiddle()
     {
         // The golden portal and familiar sound have already fooled the player.
