@@ -7,54 +7,39 @@ using System.Collections.Generic;
 
 public class RiddleUI : MonoBehaviour
 {
-
     [Header("Five Level Riddle System")]
     public List<RiddleData> riddles = new List<RiddleData>();
-
     public TMP_Text questionText;
     public TMP_Text clueText;
-
     private int currentRiddleIndex = 0;
-
     public GameObject riddlePanel;
     public PlayerMovement playerMovement;
     public MouseLook mouseLook;
-
     private bool isOpen;
     public Button confirmButton;
     public Button[] answerButtons;
-
     private int selectedAnswer = -1;
     public GameObject decisionDoor;
-
     [Header("Door Interaction Prompt")]
     public GameObject doorPrompt;
     public float doorPromptDistance = 3f;
-
     [Header("Outcome Audio")]
     public AudioSource outcomeAudio;
     public AudioClip correctAnswerSound;
-
     [Header("Oath Keeper - Deception Cutscene")]
     [Tooltip("Attach DeceptionCutscene to this same GameObject, or assign it here.")]
     public DeceptionCutscene deceptionCutscene;
-
-
     [Header("Riddle 3 Deception Settings")]
     [TextArea(2, 5)]
-    public string deceptionMessage =
-        "THE ANGELS HAVE FORSAKEN YOU.\nRETURN TO YOUR FIRST SIN, BOY!";
-
+    public string deceptionMessage = "THE ANGELS HAVE FORSAKEN YOU.\nRETURN TO YOUR FIRST SIN, BOY!";
     private DungeonJourney journey;
     private bool hallwayPassed;
     private bool resolvingDeath;
     private bool selectedDeceptiveDoor;
     private bool deceptiveSuccessPending;
-
     private bool answerLocked;
     private bool answerResolved;
     public Light roomLight;
-
     private Color startingLightColor;
     private float startingLightIntensity;
     public TMP_Text livesText;
@@ -64,48 +49,29 @@ public class RiddleUI : MonoBehaviour
     private bool isRespawning;
     public GameObject gameOverPanel;
     public GameObject victoryPanel;
-
-
     public ClueInspection clueInspection;
-
-    public bool CanInspectClue =>
-        !isOpen &&
-        !answerLocked &&
-        !isRespawning &&
-        !gameOverPanel.activeSelf &&
-        !victoryPanel.activeSelf;
-
+    public bool CanInspectClue => !isOpen && !answerLocked && !isRespawning && !gameOverPanel.activeSelf && !victoryPanel.activeSelf;
     private IEnumerator RespawnPlayer(bool waitBeforeRespawn = true)
     {
         isRespawning = true;
         playerMovement.enabled = false;
         mouseLook.enabled = false;
-
         // Give the player time to see the red lighting.
         if (waitBeforeRespawn)
         {
             yield return new WaitForSeconds(2f);
         }
 
-        CharacterController controller =
-            playerMovement.GetComponent<CharacterController>();
-
+        CharacterController controller = playerMovement.GetComponent<CharacterController>();
         // Disable collision handling while repositioning the player.
         controller.enabled = false;
-
-        playerMovement.transform.SetPositionAndRotation(
-            respawnPoint.position,
-            respawnPoint.rotation
-        );
-
+        playerMovement.transform.SetPositionAndRotation(respawnPoint.position, respawnPoint.rotation);
         controller.enabled = true;
-
         // Restore the room and clear the previous answer.
         roomLight.color = startingLightColor;
         roomLight.intensity = startingLightIntensity;
         decisionDoor.SetActive(true);
         journey.ReopenCurrentDoors();
-
         selectedDeceptiveDoor = false;
         deceptiveSuccessPending = false;
         selectedAnswer = -1;
@@ -113,7 +79,6 @@ public class RiddleUI : MonoBehaviour
         answerResolved = false;
         hallwayPassed = false;
         confirmButton.interactable = false;
-
         foreach (var button in answerButtons)
         {
             button.image.color = Color.white;
@@ -126,16 +91,14 @@ public class RiddleUI : MonoBehaviour
 
     public void SelectAnswer(int answerIndex)
     {
-        if (answerLocked) return;
+        if (answerLocked)
+            return;
         selectedAnswer = answerIndex;
         confirmButton.interactable = true;
-
         // The selected button turns gold; the others return to white.
         for (int i = 0; i < answerButtons.Length; i++)
         {
-            answerButtons[i].image.color = i == selectedAnswer
-                ? new Color(1f, 0.75f, 0.25f)
-                : Color.white;
+            answerButtons[i].image.color = i == selectedAnswer ? new Color(1f, 0.75f, 0.25f) : Color.white;
         }
     }
 
@@ -146,7 +109,8 @@ public class RiddleUI : MonoBehaviour
         SetPanelOpen(false);
         // Keep the integer "lives" for gameplay, but show animated hearts.
         // Disable only the old text component; no Inspector changes are needed.
-        if (livesText != null) livesText.enabled = false;
+        if (livesText != null)
+            livesText.enabled = false;
         heartLivesUI = GetComponent<HeartLivesUI>();
         if (heartLivesUI == null)
             heartLivesUI = gameObject.AddComponent<HeartLivesUI>();
@@ -160,33 +124,28 @@ public class RiddleUI : MonoBehaviour
             deceptionCutscene = GetComponent<DeceptionCutscene>();
     }
 
-
     void Update()
     {
         UpdateDoorPrompt();
         if (journey != null && answerLocked && !isRespawning && !resolvingDeath)
         {
-            if (!answerResolved && journey.AtTrap) ResolveHallwayAnswer();
-            bool finalRiddle=currentRiddleIndex==riddles.Count-1;
-            if (hallwayPassed && (finalRiddle ? journey.InsideEscapeRoom :
-                (journey.AtNextRoom || (deceptiveSuccessPending && journey.AtExit)))) ReachNextChamber();
+            if (!answerResolved && journey.AtTrap)
+                ResolveHallwayAnswer();
+            bool finalRiddle = currentRiddleIndex == riddles.Count - 1;
+            if (hallwayPassed && (finalRiddle ? journey.InsideEscapeRoom : (journey.AtNextRoom || (deceptiveSuccessPending && journey.AtExit))))
+                ReachNextChamber();
         }
 
-        if (answerLocked || isRespawning ||
-            gameOverPanel.activeSelf || victoryPanel.activeSelf)
+        if (answerLocked || isRespawning || gameOverPanel.activeSelf || victoryPanel.activeSelf)
             return;
-
         if (clueInspection != null && clueInspection.IsInspecting)
             return;
-
-        if (Keyboard.current != null &&
-            Keyboard.current.qKey.wasPressedThisFrame)
+        if (Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame)
         {
             if (isOpen || (journey != null && journey.NearDoor))
             {
                 if (!isOpen)
-                    selectedDeceptiveDoor = currentRiddleIndex == 2 &&
-                        journey.UsingDeceptiveDoor;
+                    selectedDeceptiveDoor = currentRiddleIndex == 2 && journey.UsingDeceptiveDoor;
                 SetPanelOpen(!isOpen);
             }
         }
@@ -194,67 +153,46 @@ public class RiddleUI : MonoBehaviour
 
     void UpdateDoorPrompt()
     {
-        if (doorPrompt == null ||
-            decisionDoor == null ||
-            playerMovement == null)
+        if (doorPrompt == null || decisionDoor == null || playerMovement == null)
             return;
-
         // The third chamber has two physical doors for the same riddle.
         bool nearDoor = journey != null && journey.NearDoor;
-
-        bool canShow =
-            nearDoor &&
-            !isOpen &&
-            !answerLocked &&
-            !isRespawning &&
-            !gameOverPanel.activeSelf &&
-            !victoryPanel.activeSelf && 
-            (clueInspection == null || !clueInspection.IsInspecting);
-
+        bool canShow = nearDoor && !isOpen && !answerLocked && !isRespawning && !gameOverPanel.activeSelf && !victoryPanel.activeSelf && (clueInspection == null || !clueInspection.IsInspecting);
         doorPrompt.SetActive(canShow);
     }
-
 
     void SetPanelOpen(bool open)
     {
         isOpen = open;
         riddlePanel.SetActive(open);
-
         playerMovement.enabled = !open;
         mouseLook.enabled = !open;
-
-        Cursor.lockState = open
-            ? CursorLockMode.None
-            : CursorLockMode.Locked;
-
+        Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
         Cursor.visible = open;
     }
+
     public void ConfirmAnswer()
     {
         if (selectedAnswer == -1 || answerLocked)
             return;
-
         answerLocked = true;
         confirmButton.interactable = false;
-
         SetPanelOpen(false);
         journey.OpenAnsweredDoors();
     }
 
-    // Kept for the existing doorway trigger. Resolution now happens inside the hall.
-    public void ResolveAnswer() { }
-
-    private void ResolveHallwayAnswer()
+private void ResolveHallwayAnswer()
     {
-        if (!answerLocked || answerResolved || riddles.Count == 0) return;
+        if (!answerLocked || answerResolved || riddles.Count == 0)
+            return;
         answerResolved = true;
         if (selectedAnswer == riddles[currentRiddleIndex].correctAnswerIndex)
         {
             hallwayPassed = true;
-            if(currentRiddleIndex==riddles.Count-1) journey.UnlockEscape();
+            if (currentRiddleIndex == riddles.Count - 1)
+                journey.UnlockEscape();
             if (outcomeAudio != null && correctAnswerSound != null)
                 outcomeAudio.PlayOneShot(correctAnswerSound);
-
         }
         else if (currentRiddleIndex == 2 && selectedDeceptiveDoor)
         {
@@ -294,6 +232,7 @@ public class RiddleUI : MonoBehaviour
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
         }
+
         resolvingDeath = false;
     }
 
@@ -305,6 +244,7 @@ public class RiddleUI : MonoBehaviour
             StartCoroutine(ReturnToFirstRiddle());
             return;
         }
+
         if (currentRiddleIndex == riddles.Count - 1)
         {
             playerMovement.enabled = false;
@@ -336,6 +276,7 @@ public class RiddleUI : MonoBehaviour
                     rect.offsetMax = new Vector2(-12, -6);
                     continue;
                 }
+
                 bool heading = messageIndex++ == 0;
                 text.text = heading ? "YOU ESCAPED" : "Would you like to return again?";
                 text.fontSizeMax = heading ? 56 : 26;
@@ -347,12 +288,14 @@ public class RiddleUI : MonoBehaviour
                 rect.offsetMin = rect.offsetMax = Vector2.zero;
                 text.margin = Vector4.zero;
             }
+
             victoryPanel.SetActive(true);
             StartCoroutine(FadeEscapePanel());
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             return;
         }
+
         currentRiddleIndex++;
         journey.EnterRoom(currentRiddleIndex);
         selectedDeceptiveDoor = false;
@@ -361,7 +304,8 @@ public class RiddleUI : MonoBehaviour
         answerLocked = false;
         answerResolved = false;
         confirmButton.interactable = false;
-        foreach (Button button in answerButtons) button.image.color = Color.white;
+        foreach (Button button in answerButtons)
+            button.image.color = Color.white;
         DisplayCurrentRiddle();
     }
 
@@ -373,6 +317,7 @@ public class RiddleUI : MonoBehaviour
             backdrop.sprite = null;
             backdrop.color = new Color(.018f, .024f, .028f, .92f);
         }
+
         Color gold = new Color(.61f, .49f, .28f, .8f);
         EscapeRule("Upper gold rule", new Vector2(.24f, .77f), new Vector2(.76f, .77f), gold);
         EscapeRule("Lower gold rule", new Vector2(.24f, .22f), new Vector2(.76f, .22f), gold);
@@ -381,7 +326,8 @@ public class RiddleUI : MonoBehaviour
         EscapeRule("Heading divider", new Vector2(.43f, .56f), new Vector2(.57f, .56f), gold);
         foreach (Button button in victoryPanel.GetComponentsInChildren<Button>(true))
         {
-            if (button.image == null) continue;
+            if (button.image == null)
+                continue;
             button.image.sprite = null;
             button.image.color = Color.white;
             button.transition = Selectable.Transition.ColorTint;
@@ -393,7 +339,8 @@ public class RiddleUI : MonoBehaviour
             colors.fadeDuration = .2f;
             button.colors = colors;
             Outline outline = button.GetComponent<Outline>();
-            if (outline == null) outline = button.gameObject.AddComponent<Outline>();
+            if (outline == null)
+                outline = button.gameObject.AddComponent<Outline>();
             outline.effectColor = gold;
             outline.effectDistance = new Vector2(1, -1);
         }
@@ -401,7 +348,8 @@ public class RiddleUI : MonoBehaviour
 
     private void EscapeRule(string name, Vector2 min, Vector2 max, Color color)
     {
-        if (victoryPanel.transform.Find(name) != null) return;
+        if (victoryPanel.transform.Find(name) != null)
+            return;
         GameObject rule = new GameObject(name, typeof(RectTransform), typeof(Image));
         rule.transform.SetParent(victoryPanel.transform, false);
         RectTransform rect = (RectTransform)rule.transform;
@@ -417,7 +365,8 @@ public class RiddleUI : MonoBehaviour
     private IEnumerator FadeEscapePanel()
     {
         CanvasGroup group = victoryPanel.GetComponent<CanvasGroup>();
-        if (group == null) group = victoryPanel.AddComponent<CanvasGroup>();
+        if (group == null)
+            group = victoryPanel.AddComponent<CanvasGroup>();
         group.interactable = false;
         group.alpha = 0;
         float elapsed = 0;
@@ -427,9 +376,11 @@ public class RiddleUI : MonoBehaviour
             group.alpha = Mathf.SmoothStep(0, 1, elapsed / .8f);
             yield return null;
         }
+
         group.alpha = 1;
         group.interactable = true;
     }
+
     private IEnumerator ReturnToFirstRiddle()
     {
         // The golden portal and familiar sound have already fooled the player.
@@ -438,10 +389,8 @@ public class RiddleUI : MonoBehaviour
         playerMovement.enabled = false;
         mouseLook.enabled = false;
         yield return journey.FadeForDeception(0f, 1f, .8f);
-
         if (deceptionCutscene == null)
             deceptionCutscene = GetComponent<DeceptionCutscene>();
-
         if (deceptionCutscene != null && deceptionCutscene.CanPlay)
         {
             // Voice + typewriter subtitles + giant rising "BOY!".
@@ -466,16 +415,13 @@ public class RiddleUI : MonoBehaviour
         confirmButton.interactable = false;
         foreach (Button button in answerButtons)
             button.image.color = Color.white;
-
         CharacterController controller = playerMovement.GetComponent<CharacterController>();
         controller.enabled = false;
-        playerMovement.transform.SetPositionAndRotation(
-            respawnPoint.position, respawnPoint.rotation);
+        playerMovement.transform.SetPositionAndRotation(respawnPoint.position, respawnPoint.rotation);
         controller.enabled = true;
         roomLight.color = startingLightColor;
         roomLight.intensity = startingLightIntensity;
         DisplayCurrentRiddle();
-
         journey.ShowDeceptionNotice(false);
         yield return journey.FadeForDeception(1f, 0f, .7f);
         isRespawning = false;
@@ -492,25 +438,18 @@ public class RiddleUI : MonoBehaviour
         deceptiveSuccessPending = false;
         resolvingDeath = false;
         journey.RestartJourney();
-
         gameOverPanel.SetActive(false);
         victoryPanel.SetActive(false);
-
         // Restart from Level 1.
         currentRiddleIndex = 0;
         DisplayCurrentRiddle();
-
         // Restore all three lives.
         lives = 3;
         if (heartLivesUI != null)
             heartLivesUI.SetLives(lives, false);
-
         // Reset the room immediately.
         StartCoroutine(RespawnPlayer(false));
     }
-
-
-
 
     void DisplayCurrentRiddle()
     {
@@ -521,10 +460,8 @@ public class RiddleUI : MonoBehaviour
         }
 
         RiddleData currentRiddle = riddles[currentRiddleIndex];
-
         // Update the current question.
         questionText.text = currentRiddle.question;
-
         // Automatically update the clue for this level.
         if (clueText != null)
         {
@@ -538,11 +475,8 @@ public class RiddleUI : MonoBehaviour
         // Update the four answer buttons.
         for (int i = 0; i < answerButtons.Length; i++)
         {
-            TMP_Text buttonText =
-                answerButtons[i].GetComponentInChildren<TMP_Text>();
-
-            if (buttonText != null &&
-                i < currentRiddle.answers.Length)
+            TMP_Text buttonText = answerButtons[i].GetComponentInChildren<TMP_Text>();
+            if (buttonText != null && i < currentRiddle.answers.Length)
             {
                 buttonText.text = currentRiddle.answers[i];
             }
@@ -550,5 +484,4 @@ public class RiddleUI : MonoBehaviour
 
         Debug.Log("Loaded Level " + (currentRiddleIndex + 1));
     }
-
 }

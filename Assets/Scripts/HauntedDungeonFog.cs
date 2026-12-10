@@ -7,18 +7,14 @@ public class HauntedDungeonFog : MonoBehaviour
     [Header("Dungeon Fog")]
     [Tooltip("Turn distance fog on or off during Play mode.")]
     public bool enableFog = true;
-
     [Tooltip("Dark blue-grey works well with the golden portal light.")]
     public Color fogColor = new Color(0.055f, 0.075f, 0.09f);
-
     [Range(0f, 15f)]
     [Tooltip("Fog starts appearing this many metres from the camera.")]
     public float fogStartDistance = 3f;
-
     [Range(12f, 70f)]
     [Tooltip("Fog reaches its maximum here. Lower values mean thicker-looking fog.")]
     public float fogEndDistance = 32f;
-
     // Remember the scene settings so this component doesn't leave them changed.
     bool previousFog;
     Color previousColor;
@@ -31,12 +27,10 @@ public class HauntedDungeonFog : MonoBehaviour
     Color appliedColor;
     float appliedStartDistance;
     float appliedEndDistance;
-
     void OnEnable()
     {
         if (!Application.isPlaying)
             return;
-
         previousFog = RenderSettings.fog;
         previousColor = RenderSettings.fogColor;
         previousMode = RenderSettings.fogMode;
@@ -44,7 +38,6 @@ public class HauntedDungeonFog : MonoBehaviour
         previousEndDistance = RenderSettings.fogEndDistance;
         previousDensity = RenderSettings.fogDensity;
         settingsSaved = true;
-
         ApplyFog();
     }
 
@@ -60,10 +53,7 @@ public class HauntedDungeonFog : MonoBehaviour
     {
         if (!settingsSaved)
             return;
-
-        if (enableFog != appliedEnabled || fogColor != appliedColor ||
-            !Mathf.Approximately(fogStartDistance, appliedStartDistance) ||
-            !Mathf.Approximately(fogEndDistance, appliedEndDistance))
+        if (enableFog != appliedEnabled || fogColor != appliedColor || !Mathf.Approximately(fogStartDistance, appliedStartDistance) || !Mathf.Approximately(fogEndDistance, appliedEndDistance))
         {
             ApplyFog();
         }
@@ -73,15 +63,13 @@ public class HauntedDungeonFog : MonoBehaviour
     {
         if (!Application.isPlaying || !settingsSaved)
             return;
-
         RenderSettings.fog = enableFog;
         if (enableFog)
         {
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = fogColor;
             RenderSettings.fogStartDistance = fogStartDistance;
-            RenderSettings.fogEndDistance = Mathf.Max(
-                fogStartDistance + 1f, fogEndDistance);
+            RenderSettings.fogEndDistance = Mathf.Max(fogStartDistance + 1f, fogEndDistance);
         }
 
         appliedEnabled = enableFog;
@@ -104,7 +92,6 @@ public class HauntedDungeonFog : MonoBehaviour
     {
         if (!settingsSaved)
             return;
-
         RenderSettings.fog = previousFog;
         RenderSettings.fogColor = previousColor;
         RenderSettings.fogMode = previousMode;
