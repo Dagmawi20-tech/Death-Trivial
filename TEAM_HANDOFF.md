@@ -16,4 +16,4 @@ The previous handoff describing six clue ledges, the procedural monster as the p
 ## Repository polish
 Formatting is behavior-preserving. The unused trigger/empty callback was removed. ImportedMonsterMotion has its own script. Recovery files remain local but are excluded from version control.
 
-Follow [testing](docs/TESTING.md) before submission. The technical video link, team review, fresh-clone playtest, and asset redistribution review still require completion.
+Follow [testing](docs/TESTING.md) before submission. The technical video is linked in README. Viewer access, team review, fresh-clone playtest, and asset redistribution review still require confirmation.

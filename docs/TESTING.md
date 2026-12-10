@@ -36,7 +36,8 @@ Compilation is not a substitute for playing the game. This record does not mark 
 - [ ] RETURN restarts the run and resets world and UI state.
 
 ## Submission requirements still requiring people or external evidence
-- [ ] Add the actual technical demonstration video URL to README.
+- [x] Add the team-supplied technical demonstration video URL to README.
+- [ ] Confirm the instructor can access the SharePoint video link.
 - [ ] Dagmawi and Farouk review the documentation and contribution descriptions together.
 - [ ] Farouk reviews this real cleanup branch before merge.
 - [ ] Complete future features on genuine branches with descriptive commits and meaningful reviewed merges.

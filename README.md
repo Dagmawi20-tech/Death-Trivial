@@ -70,7 +70,7 @@ Both developers shared and integrated work through GitHub. AI assistance support
 - [Asset and audio acknowledgments](docs/ASSET_CREDITS.md).
 - [Verification record and final playtest checklist](docs/TESTING.md).
 - [Contribution workflow](CONTRIBUTING.md).
-- **Technical demonstration video:** link not yet supplied; required before class submission.
+- [Technical demonstration video](https://mnscu-my.sharepoint.com/:v:/g/personal/aj2945hh_go_minnstate_edu/IQBGyu5KkiCbSqhqmOIzwqKEAQ7B1pUlXaiiyCqin26w6BY?nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJPbmVEcml2ZUZvckJ1c2luZXNzIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXciLCJyZWZlcnJhbFZpZXciOiJNeUZpbGVzTGlua0NvcHkifX0&e=qqO77M) — SharePoint link supplied by the team; viewers may need school-account access.
 
 The GDD's description of the legacy AnswerTrigger reflects the pre-cleanup snapshot; the unused trigger has since been removed without changing hallway answer evaluation.
 
