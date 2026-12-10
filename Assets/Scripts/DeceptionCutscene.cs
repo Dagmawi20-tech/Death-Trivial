@@ -14,33 +14,41 @@ public class DeceptionCutscene : MonoBehaviour
     public TMP_Text subtitleLine1;
     public TMP_Text subtitleLine2;
     public TMP_Text subtitleBoy;
-
     [Header("Oath Keeper voice - keep your FIRST preview")]
     public AudioClip oathKeeperVoice;
-    [Range(0f, 1f)] public float voiceVolume = 0.9f;
-
+    [Range(0f, 1f)]
+    public float voiceVolume = 0.9f;
     [Header("Editable dialogue")]
-    [TextArea(1, 3)] public string firstLine = "THE ANGELS HAVE FORSAKEN YOU...";
-    [TextArea(1, 3)] public string secondLine = "RETURN TO YOUR FIRST SIN,";
+    [TextArea(1, 3)]
+    public string firstLine = "THE ANGELS HAVE FORSAKEN YOU...";
+    [TextArea(1, 3)]
+    public string secondLine = "RETURN TO YOUR FIRST SIN,";
     public string finalWord = "BOY!";
-
     [Header("Subtitle timing (seconds from beginning of WAV)")]
-    [Min(0f)] public float line1Start = 0.35f;
-    [Min(0.1f)] public float line1TypingTime = 4.4f;
-    [Min(0f)] public float line2Start = 5.35f;
-    [Min(0.1f)] public float line2TypingTime = 3.1f;
-    [Min(0f)] public float boyStart = 9.35f;
-    [Min(0f)] public float extraHoldAfterVoice = 0.5f;
-
+    [Min(0f)]
+    public float line1Start = 0.35f;
+    [Min(0.1f)]
+    public float line1TypingTime = 4.4f;
+    [Min(0f)]
+    public float line2Start = 5.35f;
+    [Min(0.1f)]
+    public float line2TypingTime = 3.1f;
+    [Min(0f)]
+    public float boyStart = 9.35f;
+    [Min(0f)]
+    public float extraHoldAfterVoice = 0.5f;
     [Header("Final BOY! effect")]
-    [Min(0.1f)] public float riseDuration = 0.55f;
-    [Min(0f)] public float riseDistance = 85f;
-    [Min(1f)] public float largeScale = 1.5f;
-    [Range(0f, 24f)] public float shakePixels = 10f;
+    [Min(0.1f)]
+    public float riseDuration = 0.55f;
+    [Min(0f)]
+    public float riseDistance = 85f;
+    [Min(1f)]
+    public float largeScale = 1.5f;
+    [Range(0f, 24f)]
+    public float shakePixels = 10f;
     public Color subtitleColor = new Color(1f, 0.92f, 0.82f, 1f);
     public Color boyColor = new Color(1f, 0.18f, 0.15f, 1f);
     public bool playRisingSting = true;
-
     AudioSource voiceSource;
     AudioClip generatedSting;
     GameObject subtitleOverlay;
@@ -50,11 +58,9 @@ public class DeceptionCutscene : MonoBehaviour
     Vector2 boyPosition;
     Vector3 boyBaseScale;
     bool isPlaying;
-
     // The UI is now generated automatically. Only the voice is required.
     // Existing RiddleUI calls CanPlay and PlaySequence without any changes.
     public bool CanPlay => oathKeeperVoice != null;
-
     void Awake()
     {
         voiceSource = gameObject.AddComponent<AudioSource>();
@@ -62,44 +68,31 @@ public class DeceptionCutscene : MonoBehaviour
         voiceSource.loop = false;
         voiceSource.spatialBlend = 0f;
         voiceSource.volume = voiceVolume;
-
         // Hide the old panel so it cannot conflict with the new overlay.
         // Leave it and its serialized references in the scene; no re-wiring.
         if (cutscenePanel != null && cutscenePanel != gameObject)
             cutscenePanel.SetActive(false);
-
         BuildSubtitleOverlay();
     }
 
     void BuildSubtitleOverlay()
     {
-        if (subtitleOverlay != null) return;
-
+        if (subtitleOverlay != null)
+            return;
         // This is an independent ROOT Canvas, not a child of the old UI Canvas.
         // DungeonJourney's fade is on sorting order 1000.
-        subtitleOverlay = new GameObject(
-            "Oath Keeper Subtitles (runtime)",
-            typeof(RectTransform),
-            typeof(Canvas),
-            typeof(CanvasScaler));
-
+        subtitleOverlay = new GameObject("Oath Keeper Subtitles (runtime)", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
         Canvas canvas = subtitleOverlay.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 2000;
         canvas.pixelPerfect = false;
-
         CanvasScaler scaler = subtitleOverlay.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);
         scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
         scaler.matchWidthOrHeight = 0.5f;
-
         // Opaque darkness makes the white and red subtitles unmistakable.
-        GameObject backdrop = new GameObject(
-            "Black cutscene background",
-            typeof(RectTransform),
-            typeof(CanvasRenderer),
-            typeof(Image));
+        GameObject backdrop = new GameObject("Black cutscene background", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
         backdrop.transform.SetParent(subtitleOverlay.transform, false);
         RectTransform backgroundRect = backdrop.GetComponent<RectTransform>();
         backgroundRect.anchorMin = Vector2.zero;
@@ -109,30 +102,26 @@ public class DeceptionCutscene : MonoBehaviour
         Image backgroundImage = backdrop.GetComponent<Image>();
         backgroundImage.color = new Color(0.012f, 0.008f, 0.018f, 1f);
         backgroundImage.raycastTarget = false;
-
         // Reuse the font asset already chosen in the Inspector if possible.
         TMP_FontAsset font = null;
-        if (subtitleLine1 != null) font = subtitleLine1.font;
-        if (font == null && subtitleLine2 != null) font = subtitleLine2.font;
-        if (font == null && subtitleBoy != null) font = subtitleBoy.font;
-        if (font == null) font = TMP_Settings.defaultFontAsset;
-
-        visibleLine1 = MakeSubtitle("Line 1 - visible",
-            font, new Vector2(0f, 135f), new Vector2(1700f, 140f), 58f, false);
-        visibleLine2 = MakeSubtitle("Line 2 - visible",
-            font, new Vector2(0f, 20f), new Vector2(1700f, 140f), 62f, false);
-        visibleBoy = MakeSubtitle("BOY - visible",
-            font, new Vector2(0f, -130f), new Vector2(1500f, 250f), 145f, true);
-
+        if (subtitleLine1 != null)
+            font = subtitleLine1.font;
+        if (font == null && subtitleLine2 != null)
+            font = subtitleLine2.font;
+        if (font == null && subtitleBoy != null)
+            font = subtitleBoy.font;
+        if (font == null)
+            font = TMP_Settings.defaultFontAsset;
+        visibleLine1 = MakeSubtitle("Line 1 - visible", font, new Vector2(0f, 135f), new Vector2(1700f, 140f), 58f, false);
+        visibleLine2 = MakeSubtitle("Line 2 - visible", font, new Vector2(0f, 20f), new Vector2(1700f, 140f), 62f, false);
+        visibleBoy = MakeSubtitle("BOY - visible", font, new Vector2(0f, -130f), new Vector2(1500f, 250f), 145f, true);
         boyPosition = visibleBoy.rectTransform.anchoredPosition;
         boyBaseScale = visibleBoy.rectTransform.localScale;
-
         subtitleOverlay.SetActive(false);
         Debug.Log("[Oath Keeper] Created subtitle overlay on Canvas order 2000 (above dungeon fade).");
     }
 
-    TextMeshProUGUI MakeSubtitle(string name, TMP_FontAsset font,
-        Vector2 position, Vector2 size, float fontSize, bool bold)
+    TextMeshProUGUI MakeSubtitle(string name, TMP_FontAsset font, Vector2 position, Vector2 size, float fontSize, bool bold)
     {
         GameObject go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(subtitleOverlay.transform, false);
@@ -144,9 +133,9 @@ public class DeceptionCutscene : MonoBehaviour
         rect.sizeDelta = size;
         rect.localScale = Vector3.one;
         rect.localRotation = Quaternion.identity;
-
         TextMeshProUGUI label = go.AddComponent<TextMeshProUGUI>();
-        if (font != null) label.font = font;
+        if (font != null)
+            label.font = font;
         label.fontSize = fontSize;
         label.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
         label.alignment = TextAlignmentOptions.Center;
@@ -166,13 +155,13 @@ public class DeceptionCutscene : MonoBehaviour
             yield break;
         }
 
-        if (isPlaying) yield break;
-        if (subtitleOverlay == null) BuildSubtitleOverlay();
-
+        if (isPlaying)
+            yield break;
+        if (subtitleOverlay == null)
+            BuildSubtitleOverlay();
         isPlaying = true;
         if (cutscenePanel != null && cutscenePanel != gameObject)
             cutscenePanel.SetActive(false);
-
         subtitleOverlay.SetActive(true);
         // Use direct text updates; they work even when TextMeshPro hasn't
         // generated a character mesh before the first rendered frame.
@@ -183,30 +172,22 @@ public class DeceptionCutscene : MonoBehaviour
         visibleLine2.color = subtitleColor;
         visibleBoy.color = boyColor;
         visibleBoy.alpha = 0f;
-
         RectTransform boyRect = visibleBoy.rectTransform;
         boyRect.anchoredPosition = boyPosition;
         boyRect.localScale = boyBaseScale;
-
         voiceSource.Stop();
         voiceSource.volume = voiceVolume;
         voiceSource.clip = oathKeeperVoice;
         voiceSource.Play();
-
         bool stingPlayed = false;
         float elapsed = 0f;
-        float finishAt = Mathf.Max(
-            oathKeeperVoice.length + extraHoldAfterVoice,
-            boyStart + Mathf.Max(0.1f, riseDuration) + 0.65f);
-
+        float finishAt = Mathf.Max(oathKeeperVoice.length + extraHoldAfterVoice, boyStart + Mathf.Max(0.1f, riseDuration) + 0.65f);
         Debug.Log("[Oath Keeper] Voice AND visible subtitles started.");
         while (elapsed < finishAt)
         {
             elapsed += Time.unscaledDeltaTime;
-
             RevealText(visibleLine1, firstLine, elapsed, line1Start, line1TypingTime);
             RevealText(visibleLine2, secondLine, elapsed, line2Start, line2TypingTime);
-
             if (elapsed >= boyStart)
             {
                 if (!stingPlayed)
@@ -215,10 +196,12 @@ public class DeceptionCutscene : MonoBehaviour
                     visibleBoy.text = finalWord;
                     if (playRisingSting)
                     {
-                        if (generatedSting == null) generatedSting = MakeRisingSting();
+                        if (generatedSting == null)
+                            generatedSting = MakeRisingSting();
                         voiceSource.PlayOneShot(generatedSting, 0.26f);
                     }
                 }
+
                 AnimateBoyFrame(boyRect, elapsed - boyStart);
             }
 
@@ -228,19 +211,18 @@ public class DeceptionCutscene : MonoBehaviour
         StopAndHide();
     }
 
-    static void RevealText(TMP_Text label, string fullText, float elapsed,
-        float start, float duration)
+    static void RevealText(TMP_Text label, string fullText, float elapsed, float start, float duration)
     {
-        if (fullText == null) fullText = "";
+        if (fullText == null)
+            fullText = "";
         if (elapsed < start)
         {
-            if (label.text.Length != 0) label.text = "";
+            if (label.text.Length != 0)
+                label.text = "";
             return;
         }
-        int count = Mathf.Clamp(
-            Mathf.CeilToInt(fullText.Length *
-                Mathf.Clamp01((elapsed - start) / Mathf.Max(0.1f, duration))),
-            0, fullText.Length);
+
+        int count = Mathf.Clamp(Mathf.CeilToInt(fullText.Length * Mathf.Clamp01((elapsed - start) / Mathf.Max(0.1f, duration))), 0, fullText.Length);
         // Simpler and safer than maxVisibleCharacters with a stale TMP mesh.
         if (label.text.Length != count)
             label.text = fullText.Substring(0, count);
@@ -250,19 +232,10 @@ public class DeceptionCutscene : MonoBehaviour
     {
         float t = Mathf.Clamp01(seconds / Mathf.Max(0.1f, riseDuration));
         float ease = 1f - Mathf.Pow(1f - t, 3f);
-        float pop = t < 0.65f
-            ? Mathf.Lerp(0.35f, largeScale * 1.18f,
-                1f - Mathf.Pow(1f - t / 0.65f, 3f))
-            : Mathf.Lerp(largeScale * 1.18f, largeScale,
-                (t - 0.65f) / 0.35f);
-
+        float pop = t < 0.65f ? Mathf.Lerp(0.35f, largeScale * 1.18f, 1f - Mathf.Pow(1f - t / 0.65f, 3f)) : Mathf.Lerp(largeScale * 1.18f, largeScale, (t - 0.65f) / 0.35f);
         rect.localScale = boyBaseScale * pop;
         float shake = shakePixels * (1f - ease);
-        rect.anchoredPosition = boyPosition +
-            Vector2.down * (riseDistance * (1f - ease)) +
-            new Vector2(Mathf.Sin(seconds * 88f) * shake,
-                        Mathf.Cos(seconds * 73f) * shake * 0.55f);
-
+        rect.anchoredPosition = boyPosition + Vector2.down * (riseDistance * (1f - ease)) + new Vector2(Mathf.Sin(seconds * 88f) * shake, Mathf.Cos(seconds * 73f) * shake * 0.55f);
         visibleBoy.alpha = Mathf.Clamp01(t * 5f);
         visibleBoy.color = Color.Lerp(subtitleColor, boyColor, ease);
     }
@@ -278,17 +251,20 @@ public class DeceptionCutscene : MonoBehaviour
             Debug.LogWarning("[Oath Keeper] Enter Play mode before using the TEST action.");
             return;
         }
-        if (!isPlaying) StartCoroutine(PlaySequence());
+
+        if (!isPlaying)
+            StartCoroutine(PlaySequence());
     }
 
     public void StopAndHide()
     {
         isPlaying = false;
-        if (voiceSource != null) voiceSource.Stop();
-        if (subtitleOverlay != null) subtitleOverlay.SetActive(false);
+        if (voiceSource != null)
+            voiceSource.Stop();
+        if (subtitleOverlay != null)
+            subtitleOverlay.SetActive(false);
         if (cutscenePanel != null && cutscenePanel != gameObject)
             cutscenePanel.SetActive(false);
-
         if (visibleBoy != null)
         {
             visibleBoy.rectTransform.anchoredPosition = boyPosition;
@@ -311,18 +287,19 @@ public class DeceptionCutscene : MonoBehaviour
             float noise = (float)random.NextDouble() * 2f - 1f;
             float sweep = Mathf.Sin(2f * Mathf.PI * (45f * t + 120f * t * t));
             float envelope = Mathf.Sin(u * Mathf.PI) * (0.35f + 0.65f * u);
-            samples[i] = Mathf.Clamp(
-                envelope * (0.3f * sweep + 0.16f * noise), -0.6f, 0.6f);
+            samples[i] = Mathf.Clamp(envelope * (0.3f * sweep + 0.16f * noise), -0.6f, 0.6f);
         }
-        AudioClip clip = AudioClip.Create(
-            "Oath Keeper - rising sting", count, 1, sampleRate, false);
+
+        AudioClip clip = AudioClip.Create("Oath Keeper - rising sting", count, 1, sampleRate, false);
         clip.SetData(samples, 0);
         return clip;
     }
 
     void OnDestroy()
     {
-        if (generatedSting != null) Destroy(generatedSting);
-        if (subtitleOverlay != null) Destroy(subtitleOverlay);
+        if (generatedSting != null)
+            Destroy(generatedSting);
+        if (subtitleOverlay != null)
+            Destroy(subtitleOverlay);
     }
 }
